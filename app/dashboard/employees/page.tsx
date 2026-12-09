@@ -30,7 +30,6 @@ export default async function EmployeesPage() {
               <div className="emp-name">{u.name}</div>
               <div className="emp-role">{u.role}</div>
               <div className="emp-device">
-                <LuMonitor aria-hidden="true" />{" "}
                 {u.device || "No device registered"}
               </div>
               <div className="emp-presence">
