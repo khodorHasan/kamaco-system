@@ -7,7 +7,7 @@ import { EQUIPMENT_TYPES } from "@/lib/constants";
 import type { Certificate } from "@/lib/types";
 import { equipmentBadgeClass, formatCertDate } from "@/lib/utils";
 import { Combobox } from "./combobox";
-
+import { getSerials, serialSummary } from "@/lib/certificate-utils";
 interface Filters {
   search: string;
   year: string;
@@ -57,9 +57,8 @@ export function CertificateTable({ certs }: { certs: Certificate[] }) {
     return certs.filter((c) => {
       if (
         query &&
-        ![c.ship, c.serial, c.certNo].some((v) =>
-          v.toLowerCase().includes(query),
-        )
+        ![c.ship, c.certNo].some((v) => v.toLowerCase().includes(query)) &&
+        !getSerials(c).some((s) => s.toLowerCase().includes(query))
       )
         return false;
       if (filters.year && String(c.year) !== filters.year) return false;
@@ -193,7 +192,7 @@ export function CertificateTable({ certs }: { certs: Certificate[] }) {
                       {c.equip}
                     </span>
                   </td>
-                  <td className="serial">{c.serial}</td>
+                  <td className="serial">{serialSummary(c)}</td>
                   <td>{c.place}</td>
                   <td>
                     <CertificateActions id={c.id} />

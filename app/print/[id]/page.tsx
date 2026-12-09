@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CertificateDocument } from "@/components/certificate-document";
@@ -7,12 +8,7 @@ import { AutoPrint } from "./auto-print";
 
 export const metadata: Metadata = { title: "KAMACO Certificate" };
 
-/** Standalone print view, opened in a new tab from the table and certificate pages. */
-export default async function PrintCertificatePage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+async function PrintContent({ params }: { params: Promise<{ id: string }> }) {
   await requireUser();
   const { id } = await params;
   const cert = getCertificate(id);
@@ -23,5 +19,17 @@ export default async function PrintCertificatePage({
       <CertificateDocument data={cert} />
       <AutoPrint />
     </div>
+  );
+}
+
+export default function PrintCertificatePage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <Suspense fallback={<p style={{ padding: 24 }}>Loading certificate…</p>}>
+      <PrintContent params={params} />
+    </Suspense>
   );
 }
