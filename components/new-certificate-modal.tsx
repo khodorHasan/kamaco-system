@@ -1,0 +1,817 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { downloadCertificatePdf } from "@/lib/download-pdf";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { createCertificate } from "@/app/actions/certificates";
+import { CertificateDocument } from "./certificate-document";
+import { EQUIPMENT_TYPES } from "@/lib/constants";
+import {
+  EQUIP_CONFIG,
+  GANGWAY_ITEMS,
+  CO2_CHECKLIST,
+  CO2_SPEC_FIELDS,
+} from "@/lib/certificate-config";
+import {
+  createDraft,
+  createEmptyDynamic,
+  addTableRow,
+  addSet,
+  toCertificateInput,
+  type CertificateDraft,
+  type DraftTextField,
+  type ItemsTableDraft,
+  type SetsChecklistDraft,
+  type CO2Draft,
+  type GangwayDraft,
+} from "@/lib/certificate-form";
+import type { CertificateDocumentData } from "@/lib/types";
+
+interface Props {
+  issuedBy: string;
+  existingCertCount: number;
+  onClose: () => void;
+  onSaved: () => void;
+}
+
+// ─── Shared field wrapper ─────────────────────────────────────────────────────
+
+function Field({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="form-group">
+      <label htmlFor={id}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+// ─── Step 1 field configs ─────────────────────────────────────────────────────
+
+const CERT_INFO_FIELDS: {
+  key: DraftTextField;
+  label: string;
+  placeholder: string;
+  type?: string;
+  min?: number;
+  max?: number;
+}[] = [
+  {
+    key: "day",
+    label: "Day",
+    placeholder: "13",
+    type: "number",
+    min: 1,
+    max: 31,
+  },
+  {
+    key: "month",
+    label: "Month",
+    placeholder: "11",
+    type: "number",
+    min: 1,
+    max: 12,
+  },
+  {
+    key: "year",
+    label: "Year",
+    placeholder: "2025",
+    type: "number",
+    min: 2000,
+  },
+  { key: "certNo", label: "Certificate No", placeholder: "2971/2025" },
+  { key: "orderRef", label: "Order Ref", placeholder: "OR.162/26" },
+  { key: "place", label: "Place of Service", placeholder: "BEIRUT-LEBANON" },
+];
+
+const VESSEL_FIELDS: {
+  key: DraftTextField;
+  label: string;
+  placeholder: string;
+}[] = [
+  { key: "ship", label: "Ship's Name", placeholder: "SEA ROSE 1" },
+  { key: "flag", label: "Flag", placeholder: "ST KITTS & NEVIS" },
+  { key: "callSign", label: "Call Sign", placeholder: "V4RA6" },
+  { key: "imo", label: "IMO No", placeholder: "7711866" },
+];
+
+// ─── Dynamic section components ───────────────────────────────────────────────
+
+function ItemsTableSection({
+  draft,
+  equip,
+  onChange,
+}: {
+  draft: ItemsTableDraft;
+  equip: string;
+  onChange: (d: ItemsTableDraft) => void;
+}) {
+  const config = EQUIP_CONFIG[equip];
+  if (config?.kind !== "ITEMS_TABLE") return null;
+  const cols = config.columns;
+
+  const setCell = (rowIdx: number, key: string, value: string) =>
+    onChange({
+      ...draft,
+      rows: draft.rows.map((r, i) =>
+        i === rowIdx ? { ...r, [key]: value } : r,
+      ),
+    });
+
+  const removeRow = (idx: number) =>
+    onChange({ ...draft, rows: draft.rows.filter((_, i) => i !== idx) });
+
+  return (
+    <div className="table-scroll">
+      <table className="ext-table">
+        <thead>
+          <tr>
+            {cols.map((c) => (
+              <th key={c.key}>{c.label}</th>
+            ))}
+            <th aria-label="Remove" />
+          </tr>
+        </thead>
+        <tbody>
+          {draft.rows.map((row, ri) => (
+            <tr key={row.key}>
+              {cols.map((c) => (
+                <td key={c.key}>
+                  <input
+                    aria-label={c.label}
+                    type={c.inputType ?? "text"}
+                    placeholder={c.placeholder}
+                    value={String(row[c.key] ?? "")}
+                    onChange={(e) => setCell(ri, c.key, e.target.value)}
+                  />
+                </td>
+              ))}
+              <td>
+                <button
+                  type="button"
+                  className="row-remove"
+                  onClick={() => removeRow(ri)}
+                  aria-label="Remove row"
+                >
+                  ×
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <button
+        type="button"
+        className="add-row"
+        onClick={() => onChange(addTableRow(draft, equip))}
+      >
+        + Add Row
+      </button>
+    </div>
+  );
+}
+
+function SetsChecklistSection({
+  draft,
+  equip,
+  onChange,
+}: {
+  draft: SetsChecklistDraft;
+  equip: string;
+  onChange: (d: SetsChecklistDraft) => void;
+}) {
+  const config = EQUIP_CONFIG[equip];
+  if (config?.kind !== "SETS_CHECKLIST") return null;
+  const checklistRows = config.checklistRows;
+
+  const setSetField = (si: number, key: string, value: string) =>
+    onChange({
+      ...draft,
+      sets: draft.sets.map((s, i) => (i === si ? { ...s, [key]: value } : s)),
+    });
+
+  const toggleCheck = (setNo: number, item: string) => {
+    const prev = draft.checklist[setNo]?.[item] ?? false;
+    onChange({
+      ...draft,
+      checklist: {
+        ...draft.checklist,
+        [setNo]: { ...draft.checklist[setNo], [item]: !prev },
+      },
+    });
+  };
+
+  const SET_COLS = ["setNo", "make", "type", "serial", "capacity"] as const;
+  const SET_LABELS: Record<string, string> = {
+    setNo: "Set No",
+    make: "Make",
+    type: "Type",
+    serial: "Serial No",
+    capacity: "Air Capacity LTR",
+  };
+
+  return (
+    <div className="sets-section">
+      {/* Sets table */}
+      <div className="table-scroll">
+        <table className="ext-table">
+          <thead>
+            <tr>
+              {SET_COLS.map((k) => (
+                <th key={k}>{SET_LABELS[k]}</th>
+              ))}
+              <th aria-label="Remove" />
+            </tr>
+          </thead>
+          <tbody>
+            {draft.sets.map((set, si) => (
+              <tr key={set.key}>
+                {SET_COLS.map((k) => (
+                  <td key={k}>
+                    <input
+                      aria-label={SET_LABELS[k]}
+                      value={String(set[k] ?? "")}
+                      onChange={(e) => setSetField(si, k, e.target.value)}
+                    />
+                  </td>
+                ))}
+                <td>
+                  <button
+                    type="button"
+                    className="row-remove"
+                    onClick={() =>
+                      onChange({
+                        ...draft,
+                        sets: draft.sets.filter((_, i) => i !== si),
+                      })
+                    }
+                    aria-label="Remove set"
+                  >
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <button
+          type="button"
+          className="add-row"
+          onClick={() => onChange(addSet(draft))}
+        >
+          + Add Set
+        </button>
+      </div>
+
+      {/* Checklist matrix */}
+      <div className="table-scroll" style={{ marginTop: "1rem" }}>
+        <table className="ext-table">
+          <thead>
+            <tr>
+              <th>Inspection Item</th>
+              {draft.sets.map((s, si) => (
+                <th key={si}>Set {s.setNo || si + 1}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {checklistRows.map((item) => (
+              <tr key={item}>
+                <td>{item}</td>
+                {draft.sets.map((s, si) => {
+                  const setNo = si + 1;
+                  const checked = draft.checklist[setNo]?.[item] ?? true;
+                  return (
+                    <td key={si} style={{ textAlign: "center" }}>
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleCheck(setNo, item)}
+                      />
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function CO2Section({
+  draft,
+  onChange,
+}: {
+  draft: CO2Draft;
+  onChange: (d: CO2Draft) => void;
+}) {
+  const setSpec = (key: string, value: string) =>
+    onChange({ ...draft, specs: { ...draft.specs, [key]: value } });
+
+  const setChecklist = (no: number, value: CO2Draft["checklist"][number]) =>
+    onChange({ ...draft, checklist: { ...draft.checklist, [no]: value } });
+
+  return (
+    <div className="co2-section">
+      {/* Specs */}
+      <div className="form-grid">
+        {CO2_SPEC_FIELDS.map((f) => (
+          <Field key={f.key} id={`co2-${f.key}`} label={f.label}>
+            <input
+              id={`co2-${f.key}`}
+              placeholder={f.placeholder}
+              value={draft.specs[f.key] ?? ""}
+              onChange={(e) => setSpec(f.key, e.target.value)}
+            />
+          </Field>
+        ))}
+      </div>
+
+      {/* Checklist */}
+      <div className="table-scroll" style={{ marginTop: "1rem" }}>
+        <table className="ext-table">
+          <thead>
+            <tr>
+              <th>No</th>
+              <th>Description</th>
+              <th>Carried Out</th>
+              <th>Not Carried</th>
+              <th>N/A</th>
+            </tr>
+          </thead>
+          <tbody>
+            {CO2_CHECKLIST.map((item) => {
+              const val = draft.checklist[item.no] ?? "carried";
+              return (
+                <tr key={item.no}>
+                  <td>{item.no}</td>
+                  <td>{item.description}</td>
+                  {(["carried", "not_carried", "not_applicable"] as const).map(
+                    (opt) => (
+                      <td key={opt} style={{ textAlign: "center" }}>
+                        <input
+                          type="radio"
+                          name={`co2-check-${item.no}`}
+                          checked={val === opt}
+                          onChange={() => setChecklist(item.no, opt)}
+                        />
+                      </td>
+                    ),
+                  )}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function GangwaySection({
+  draft,
+  onChange,
+}: {
+  draft: GangwayDraft;
+  onChange: (d: GangwayDraft) => void;
+}) {
+  const setCell = (
+    label: string,
+    field: "condition" | "replacedParts" | "remarks",
+    value: string,
+  ) =>
+    onChange({
+      ...draft,
+      rows: {
+        ...draft.rows,
+        [label]: { ...draft.rows[label], [field]: value },
+      },
+    });
+
+  let lastSection = "";
+
+  return (
+    <div className="table-scroll">
+      <table className="ext-table">
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Condition</th>
+            <th>Replaced Parts</th>
+            <th>Remarks</th>
+          </tr>
+        </thead>
+        <tbody>
+          {GANGWAY_ITEMS.map((item, i) => {
+            const isNewSection = item.section && item.section !== lastSection;
+            if (item.section) lastSection = item.section;
+            return (
+              <>
+                {isNewSection && (
+                  <tr key={`section-${i}`} className="gangway-section-header">
+                    <td colSpan={4}>
+                      <strong>{item.section}</strong>
+                    </td>
+                  </tr>
+                )}
+                <tr key={item.label}>
+                  <td>{item.label}</td>
+                  {(["condition", "replacedParts", "remarks"] as const).map(
+                    (f) => (
+                      <td key={f}>
+                        <input
+                          aria-label={f}
+                          value={draft.rows[item.label]?.[f] ?? ""}
+                          onChange={(e) =>
+                            setCell(item.label, f, e.target.value)
+                          }
+                        />
+                      </td>
+                    ),
+                  )}
+                </tr>
+              </>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+// ─── Main modal ───────────────────────────────────────────────────────────────
+
+export function NewCertificateModal({
+  issuedBy,
+  existingCertCount,
+  onClose,
+  onSaved,
+}: Props) {
+  const router = useRouter();
+  const [step, setStep] = useState<1 | 2>(1);
+  const [certId] = useState(() => crypto.randomUUID());
+  const [draft, setDraft] = useState<CertificateDraft>(() =>
+    createDraft(new Date(), existingCertCount),
+  );
+  const [preview, setPreview] = useState<CertificateDocumentData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const previewRef = useRef<HTMLDivElement>(null);
+  const [downloading, setDownloading] = useState(false);
+
+  async function handleDownload() {
+    const el = previewRef.current?.querySelector<HTMLElement>(".cdoc");
+    if (!el || !preview) return;
+    setDownloading(true);
+    try {
+      const name = `${preview.certNo}_${preview.ship}`.replace(/[^\w-]+/g, "_");
+      await downloadCertificatePdf(el, `${name}.pdf`);
+    } catch {
+      setError("Could not generate the PDF.");
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !saving) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose, saving]);
+
+  const setField = (key: DraftTextField, value: string) =>
+    setDraft((d) => {
+      const updated = { ...d, [key]: value };
+      // لما يتغير الـ equip، reset الـ dynamic
+      if (key === "equip") {
+        updated.dynamic = createEmptyDynamic(value);
+      }
+      return updated;
+    });
+
+  function handleStep1Next() {
+    if (!draft.ship.trim()) {
+      setError("Ship's name is required.");
+      return;
+    }
+    if (!draft.equip) {
+      setError("Please select an equipment type.");
+      return;
+    }
+    if (!draft.dynamic) {
+      setError("Equipment type not recognized.");
+      return;
+    }
+    setError(null);
+    setStep(2);
+  }
+
+  function handlePreview() {
+    const input = toCertificateInput(draft);
+    if (!input) {
+      setError("Please complete all required fields.");
+      return;
+    }
+    setError(null);
+    setPreview({ id: certId, issuedBy, ...input });
+  }
+
+  async function handleSave() {
+    if (!preview) return;
+    setSaving(true);
+    setError(null);
+    const result = await createCertificate(preview);
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    router.refresh();
+    onSaved();
+  }
+
+  const config = draft.equip ? EQUIP_CONFIG[draft.equip] : null;
+
+  return (
+    <>
+      <div
+        className="modal-overlay"
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget && !saving) onClose();
+        }}
+      >
+        <div
+          className="modal"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cert-modal-title"
+        >
+          <div className="modal-head">
+            <h2 id="cert-modal-title"> New Certificate </h2>
+            {/* Step indicator */}
+            {!preview && (
+              <div className="step-indicator">
+                <span className={step === 1 ? "step active" : "step done"}>
+                  1 · Info & Vessel
+                </span>
+                <span className="step-sep">›</span>
+                <span className={step === 2 ? "step active" : "step"}>
+                  2 · Equipment Details
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              className="modal-close"
+              onClick={onClose}
+              aria-label="Close"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="modal-body">
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+
+            {/* ── Preview ── */}
+            {preview ? (
+              <div className="cert-preview" ref={previewRef}>
+                <CertificateDocument data={preview} />
+              </div>
+            ) : step === 1 ? (
+              /* ── Step 1 ── */
+              <>
+                <div className="form-section">
+                  <h3>Certificate Info</h3>
+                  <div className="form-grid cols3">
+                    {CERT_INFO_FIELDS.map((f) => (
+                      <Field key={f.key} id={`cert-${f.key}`} label={f.label}>
+                        <input
+                          id={`cert-${f.key}`}
+                          type={f.type ?? "text"}
+                          min={f.min}
+                          max={f.max}
+                          placeholder={f.placeholder}
+                          value={draft[f.key]}
+                          onChange={(e) => setField(f.key, e.target.value)}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="form-section">
+                  <h3>Vessel Information</h3>
+                  <div className="form-grid">
+                    {VESSEL_FIELDS.map((f) => (
+                      <Field key={f.key} id={`cert-${f.key}`} label={f.label}>
+                        <input
+                          id={`cert-${f.key}`}
+                          type="text"
+                          placeholder={f.placeholder}
+                          value={draft[f.key]}
+                          onChange={(e) => setField(f.key, e.target.value)}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="form-section">
+                  <h3>Equipment Type</h3>
+                  <Field id="cert-equip" label="Equipment Category">
+                    <select
+                      id="cert-equip"
+                      value={draft.equip}
+                      onChange={(e) => setField("equip", e.target.value)}
+                    >
+                      <option value="">Select type…</option>
+                      {EQUIPMENT_TYPES.map((t) => (
+                        <option key={t} value={t}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+              </>
+            ) : (
+              /* ── Step 2 ── */
+              <div className="form-section">
+                <h3>{config?.certTitle ?? "Equipment Details"}</h3>
+<label className="stamp-toggle">
+  <input
+    type="checkbox"
+    checked={draft.showStamp}
+    onChange={(e) =>
+      setDraft((d) => ({ ...d, showStamp: e.target.checked }))
+    }
+  />
+  Include company stamp &amp; signature
+</label>
+                {draft.dynamic?.kind === "QTY_ONLY" && (
+                  <Field id="dyn-qty" label="Quantity">
+                    <input
+                      id="dyn-qty"
+                      type="number"
+                      min={1}
+                      placeholder="2"
+                      value={draft.dynamic.qty}
+                      onChange={(e) =>
+                        setDraft((d) => ({
+                          ...d,
+                          dynamic: { kind: "QTY_ONLY", qty: e.target.value },
+                        }))
+                      }
+                    />
+                  </Field>
+                )}
+
+                {draft.dynamic?.kind === "ITEMS_TABLE" && (
+                  <ItemsTableSection
+                    draft={draft.dynamic}
+                    equip={draft.equip}
+                    onChange={(d) =>
+                      setDraft((prev) => ({ ...prev, dynamic: d }))
+                    }
+                  />
+                )}
+
+                {draft.dynamic?.kind === "SETS_CHECKLIST" && (
+                  <SetsChecklistSection
+                    draft={draft.dynamic}
+                    equip={draft.equip}
+                    onChange={(d) =>
+                      setDraft((prev) => ({ ...prev, dynamic: d }))
+                    }
+                  />
+                )}
+
+                {draft.dynamic?.kind === "CO2" && (
+                  <CO2Section
+                    draft={draft.dynamic}
+                    onChange={(d) =>
+                      setDraft((prev) => ({ ...prev, dynamic: d }))
+                    }
+                  />
+                )}
+
+                {draft.dynamic?.kind === "GANGWAY" && (
+                  <GangwaySection
+                    draft={draft.dynamic}
+                    onChange={(d) =>
+                      setDraft((prev) => ({ ...prev, dynamic: d }))
+                    }
+                  />
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* ── Footer ── */}
+          <div className="modal-footer">
+            {preview ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setPreview(null)}
+                  disabled={saving}
+                >
+                  ← Back
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleDownload}
+                  disabled={saving || downloading}
+                >
+                  {downloading ? "Preparing…" : "⬇ PDF"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => window.print()}
+                  disabled={saving}
+                >
+                  🖨 Print
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleSave}
+                  disabled={saving}
+                >
+                  {saving ? "Saving…" : "💾 Save"}
+                </button>
+              </>
+            ) : step === 1 ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onClose}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleStep1Next}
+                  disabled={!draft.equip}
+                >
+                  Next → Equipment Details
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setStep(1);
+                    setError(null);
+                  }}
+                >
+                  ← Back
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handlePreview}
+                >
+                  Preview Certificate →
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {preview &&
+        createPortal(
+          <div className="print-portal">
+            <CertificateDocument data={preview} />
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
