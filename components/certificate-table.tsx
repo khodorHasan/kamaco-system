@@ -8,6 +8,7 @@ import type { Certificate } from "@/lib/types";
 import { equipmentBadgeClass, formatCertDate } from "@/lib/utils";
 import { Combobox } from "./combobox";
 import { getSerials, serialSummary } from "@/lib/certificate-utils";
+
 interface Filters {
   search: string;
   year: string;
@@ -15,6 +16,8 @@ interface Filters {
   type: string;
   flag: string;
 }
+
+type FilterKey = "year" | "month" | "type" | "flag";
 
 const EMPTY_FILTERS: Filters = {
   search: "",
@@ -39,7 +42,17 @@ const MONTH_OPTIONS = [
   "December",
 ];
 
-export function CertificateTable({ certs }: { certs: Certificate[] }) {
+export function CertificateTable({
+  certs,
+  hide = [],
+  title = "Certificates",
+  basePath = "/dashboard/certificates",
+}: {
+  certs: Certificate[];
+  hide?: FilterKey[];
+  title?: string;
+  basePath?: string;
+}) {
   const router = useRouter();
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
 
@@ -90,65 +103,69 @@ export function CertificateTable({ certs }: { certs: Certificate[] }) {
           />
         </div>
 
-        <div className="filter-group">
-          <label htmlFor="f-year">Year</label>
-          <select id="f-year" value={filters.year} onChange={update("year")}>
-            <option value="">All Years</option>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!hide.includes("year") && (
+          <div className="filter-group">
+            <label htmlFor="f-year">Year</label>
+            <select id="f-year" value={filters.year} onChange={update("year")}>
+              <option value="">All Years</option>
+              {years.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
-        <div className="filter-group">
-          <label htmlFor="f-month">Month</label>
-          <select id="f-month" value={filters.month} onChange={update("month")}>
-            <option value="">All Months</option>
-            {MONTH_OPTIONS.map((name, i) => (
-              <option key={name} value={i + 1}>
-                {name} {i + 1}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!hide.includes("month") && (
+          <div className="filter-group">
+            <label htmlFor="f-month">Month</label>
+            <select
+              id="f-month"
+              value={filters.month}
+              onChange={update("month")}
+            >
+              <option value="">All Months</option>
+              {MONTH_OPTIONS.map((name, i) => (
+                <option key={name} value={i + 1}>
+                  {name} {i + 1}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
-        <div className="filter-group">
-          <label htmlFor="f-type">Equipment Type</label>
-          <select id="f-type" value={filters.type} onChange={update("type")}>
-            <option value="">All Types</option>
-            {EQUIPMENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!hide.includes("type") && (
+          <div className="filter-group">
+            <label htmlFor="f-type">Equipment Type</label>
+            <select id="f-type" value={filters.type} onChange={update("type")}>
+              <option value="">All Types</option>
+              {EQUIPMENT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
-        <div className="filter-group">
-          <label htmlFor="f-flag">Flag</label>
-          <Combobox
-            id="f-flag"
-            value={filters.flag}
-            onChange={(v) => setFilters((f) => ({ ...f, flag: v }))}
-            options={flags}
-            allLabel="All Flags"
-          />
-        </div>
-
-        {/* <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => setFilters(EMPTY_FILTERS)}
-        >
-          Clear
-        </button> */}
+        {!hide.includes("flag") && (
+          <div className="filter-group">
+            <label htmlFor="f-flag">Flag</label>
+            <Combobox
+              id="f-flag"
+              value={filters.flag}
+              onChange={(v) => setFilters((f) => ({ ...f, flag: v }))}
+              options={flags}
+              allLabel="All Flags"
+            />
+          </div>
+        )}
       </div>
 
       <div className="table-wrap">
         <div className="table-header">
-          <h2>Certificates</h2>
+          <h2>{title}</h2>
           <span className="count">
             {filtered.length} record{filtered.length === 1 ? "" : "s"}
           </span>
@@ -179,7 +196,7 @@ export function CertificateTable({ certs }: { certs: Certificate[] }) {
                 <tr
                   key={c.id}
                   className="clickable"
-                  onClick={() => router.push(`/certificates/${c.id}`)}
+                  onClick={() => router.push(`${basePath}/${c.id}`)}
                 >
                   <td>
                     <strong>{c.certNo}</strong>

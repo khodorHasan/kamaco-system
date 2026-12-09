@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { LuPrinter } from "react-icons/lu";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -21,11 +22,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function CertificateViewPage({
-  params,
-}: {
-  params: Promise<Params>;
-}) {
+async function CertificateContent({ params }: { params: Promise<Params> }) {
   const { id } = await params;
   const cert = getCertificate(id);
   if (!cert) notFound();
@@ -40,7 +37,7 @@ export default async function CertificateViewPage({
           </p>
         </div>
         <div className="header-actions">
-          <Link href="/certificates" className="btn btn-ghost">
+          <Link href="/dashboard/certificates" className="btn btn-ghost">
             ← Back
           </Link>
           <a
@@ -58,5 +55,17 @@ export default async function CertificateViewPage({
         <CertificateDocument data={cert} />
       </div>
     </>
+  );
+}
+
+export default function CertificateViewPage({
+  params,
+}: {
+  params: Promise<Params>;
+}) {
+  return (
+    <Suspense fallback={<p style={{ padding: 28 }}>Loading…</p>}>
+      <CertificateContent params={params} />
+    </Suspense>
   );
 }

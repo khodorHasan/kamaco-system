@@ -7,6 +7,7 @@ import { CertificateActions } from "./certificate-actions";
 import type { Certificate } from "@/lib/types";
 import { equipmentBadgeClass, formatCertDate } from "@/lib/utils";
 import { serialSummary } from "@/lib/certificate-utils";
+import { CertificateTable } from "./certificate-table";
 
 function getShipInitials(name: string): string {
   return name
@@ -84,72 +85,11 @@ export function VesselsExplorer({ certs }: { certs: Certificate[] }) {
           </div>
         </div>
 
-        <div className="table-wrap">
-          <div className="table-header">
-            <h2>{selectedShip} — Certificates</h2>
-            <span className="count">
-              {displayedCerts.length} record
-              {displayedCerts.length === 1 ? "" : "s"}
-            </span>
-          </div>
-          <div className="table-scroll">
-            <table className="data">
-              <thead>
-                <tr>
-                  <th>Cert No</th>
-                  <th>Date</th>
-                  <th>Equipment Type</th>
-                  <th>Order Ref / Serial</th>
-                  <th>Place</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {displayedCerts.length === 0 ? (
-                  <tr>
-                    <td className="empty" colSpan={6}>
-                      <LuFileText
-                        size={18}
-                        style={{ verticalAlign: "middle", marginRight: 6 }}
-                      />
-                      No certificates for {selectedShip}.
-                    </td>
-                  </tr>
-                ) : (
-                  displayedCerts.map((c) => (
-                    <tr
-                      key={c.id}
-                      className="clickable"
-                      onClick={() =>
-                        router.push(`/dashboard/certificates/${c.id}`)
-                      }
-                    >
-                      <td>
-                        <strong>{c.certNo}</strong>
-                      </td>
-                      <td>{formatCertDate(c.day, c.month, c.year)}</td>
-                      <td>
-                        <span
-                          className={`badge ${equipmentBadgeClass(c.equip)}`}
-                        >
-                          {c.equip}
-                        </span>
-                      </td>
-                      <td className="serial">
-                        {c.orderRef}
-                        {serialSummary(c) && ` · ${serialSummary(c)}`}
-                      </td>
-                      <td>{c.place}</td>
-                      <td>
-                        <CertificateActions id={c.id} />
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <CertificateTable
+          certs={displayedCerts}
+          hide={["flag"]}
+          title={`${selectedShip} — Certificates`}
+        />
       </div>
     );
   }
