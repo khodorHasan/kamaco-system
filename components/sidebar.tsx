@@ -2,25 +2,20 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import type { IconType } from "react-icons";
 import {
   LuLayoutDashboard,
   LuFileCheck,
-  LuShip,
-  LuFolder,
-  LuShieldCheck,
   LuFilePlus,
   LuUsers,
   LuLogOut,
   LuCalendar,
-  LuPackage,
 } from "react-icons/lu";
 import { PiFireExtinguisherLight } from "react-icons/pi";
-
 import { logout } from "@/app/actions/auth";
 import type { PublicUser } from "@/lib/types";
+import { LuFolderOpen } from "react-icons/lu";
 
 interface NavItem {
   href: string;
@@ -38,29 +33,27 @@ const NAV_SECTIONS: NavSection[] = [
     label: "Main",
     items: [
       { href: "/dashboard", label: "Dashboard", icon: LuLayoutDashboard },
-      {
-        href: "/dashboard/certificates",
-        label: "Certificates",
-        icon: LuFileCheck,
-      },
-      // { href: "/dashboard/shipments", label: "Shipments", icon: LuShip },
     ],
   },
   {
     label: "Browse",
     items: [
-      { href: "/dashboard/years", label: "Years", icon: LuCalendar },
-      { href: "/dashboard/vessels", label: "Vessels", icon: LuShip },
       {
-        href: "/dashboard/equipments",
-        label: "Equipments",
-        icon: PiFireExtinguisherLight,
+        href: "/dashboard/folders",
+        label: "Folders",
+        icon: LuFolderOpen,
       },
     ],
   },
+
   {
     label: "Management",
     items: [
+      {
+        href: "/dashboard/certificates",
+        label: "Certificates",
+        icon: LuFileCheck,
+      },
       {
         href: "/dashboard/new-certificate",
         label: "New Certificate",
@@ -102,7 +95,7 @@ export function Sidebar({ user, open, onNavigate }: SidebarProps) {
       <div className="nav [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
         {NAV_SECTIONS.map((section) => (
           <div key={section.label}>
-            <div className="nav-label">{section.label}</div>
+            {/* <div className="nav-label">{section.label}</div> */}
             {section.items.map((item) => {
               const Icon = item.icon;
               const active = isActive(item.href, pathname);

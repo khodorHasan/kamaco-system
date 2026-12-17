@@ -9,7 +9,6 @@ export function CertQr({ id }: { id: string }) {
   return (
     <div className="cdoc-qr">
       <QRCodeSVG value={url} size={84} level="M" />
-      <div className="cdoc-qr-caption">Scan to verify</div>
     </div>
   );
 }

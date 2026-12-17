@@ -148,7 +148,7 @@ function ItemsTableSection({
                   <input
                     aria-label={c.label}
                     type={c.inputType ?? "text"}
-                    placeholder={c.placeholder}
+                    // placeholder={c.placeholder}
                     value={String(row[c.key] ?? "")}
                     onChange={(e) => setCell(ri, c.key, e.target.value)}
                   />
@@ -329,7 +329,7 @@ function CO2Section({
           <Field key={f.key} id={`co2-${f.key}`} label={f.label}>
             <input
               id={`co2-${f.key}`}
-              placeholder={f.placeholder}
+              // placeholder={f.placeholder}
               value={draft.specs[f.key] ?? ""}
               onChange={(e) => setSpec(f.key, e.target.value)}
             />
@@ -608,7 +608,7 @@ export function NewCertificateModal({
                           type={f.type ?? "text"}
                           min={f.min}
                           max={f.max}
-                          placeholder={f.placeholder}
+                          // placeholder={f.placeholder}
                           value={draft[f.key]}
                           onChange={(e) => setField(f.key, e.target.value)}
                         />
@@ -625,7 +625,7 @@ export function NewCertificateModal({
                         <input
                           id={`cert-${f.key}`}
                           type="text"
-                          placeholder={f.placeholder}
+                          // placeholder={f.placeholder}
                           value={draft[f.key]}
                           onChange={(e) => setField(f.key, e.target.value)}
                         />
@@ -656,16 +656,16 @@ export function NewCertificateModal({
               /* ── Step 2 ── */
               <div className="form-section">
                 <h3>{config?.certTitle ?? "Equipment Details"}</h3>
-<label className="stamp-toggle">
-  <input
-    type="checkbox"
-    checked={draft.showStamp}
-    onChange={(e) =>
-      setDraft((d) => ({ ...d, showStamp: e.target.checked }))
-    }
-  />
-  Include company stamp &amp; signature
-</label>
+                <label className="stamp-toggle">
+                  <input
+                    type="checkbox"
+                    checked={draft.showStamp}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, showStamp: e.target.checked }))
+                    }
+                  />
+                  Include company stamp &amp; signature
+                </label>
                 {draft.dynamic?.kind === "QTY_ONLY" && (
                   <Field id="dyn-qty" label="Quantity">
                     <input

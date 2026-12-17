@@ -6,10 +6,18 @@ import Link from "next/link";
 export function CertificateActions({ id }: { id: string }) {
   return (
     <div className="action-btns" onClick={(e) => e.stopPropagation()}>
-      <Link href={`/certificates/${id}`} className="action-btn action-view">
+      <Link
+        href={`/dashboard/certificates/${id}`}
+        className="action-btn action-view"
+      >
         👁 View
       </Link>
-      <a href={`/print/${id}`} target="_blank" rel="noopener noreferrer" className="action-btn action-print">
+      <a
+        href={`/print/${id}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="action-btn action-print"
+      >
         🖨 Print
       </a>
     </div>

@@ -131,9 +131,9 @@ function CertFooter({
           )}
         </div>
       </div>
-      <footer className="cdoc-footer">
+      {/* <footer className="cdoc-footer">
         Issued by: {data.issuedBy} · Certificate ID: {data.id}
-      </footer>
+      </footer> */}
     </>
   );
 }

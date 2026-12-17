@@ -14,18 +14,42 @@ export const EQUIPMENT_TYPES = [
   "F.BLANKET",
   "FS IS L.J",
   "LIFEUBOY PL P.F.E",
+  "FIRE ALARM SYSTEM",
+  "FOAM APPLICATOR",
+  "MEDICAL OXYGEN CYL",
+  "MEDICAL OXYGEN SET",
 ] as const;
 
 export const EXTINGUISHER_TYPES = ["D.P", "CO2", "F", "EEBD", "Halon"] as const;
 
 export const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ] as const;
 
 export const MONTH_SHORT = [
-  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
-  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
 ] as const;
 
 export const DEFAULT_PLACE = "BEIRUT-LEBANON";
