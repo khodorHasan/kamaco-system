@@ -1,18 +1,30 @@
-import type {
-  CertificateDocumentData,
-  DynamicPayload,
-  CO2Payload,
-} from "@/lib/types";
-import {
-  EQUIP_CONFIG,
-  CO2_CHECKLIST,
-  CO2_SPEC_FIELDS,
-  GANGWAY_ITEMS,
-} from "@/lib/certificate-config";
+import type { CertificateDocumentData } from "@/lib/types";
+import { EQUIP_CONFIG, GANGWAY_ITEMS } from "@/lib/certificate-config";
 import { CertQr } from "./cert-qr";
-
 // ─── Shared header / footer ───────────────────────────────────────────────────
+const Intro = ({ text }: { text?: string }) =>
+  text ? <p className="cdoc-notes">{text}</p> : null;
 
+function SpecsTable({
+  fields,
+  specs,
+}: {
+  fields: { key: string; label: string }[];
+  specs: Record<string, string>;
+}) {
+  return (
+    <table className="cdoc-data">
+      <tbody>
+        {fields.map((f) => (
+          <tr key={f.key}>
+            <td className="l">{f.label}</td>
+            <td className="b">{specs[f.key] ?? ""}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
 function CertHeader({
   data,
   title,
@@ -131,9 +143,6 @@ function CertFooter({
           )}
         </div>
       </div>
-      {/* <footer className="cdoc-footer">
-        Issued by: {data.issuedBy} · Certificate ID: {data.id}
-      </footer> */}
     </>
   );
 }
@@ -248,7 +257,7 @@ function ItemsTableDocument({ data }: { data: CertificateDocumentData }) {
           ))}
         </tbody>
       </table>
-      <CertFooter data={data} />
+      <CertFooter data={data} validity={config.validity} />
     </article>
   );
 }
@@ -258,17 +267,17 @@ function QtyOnlyDocument({ data }: { data: CertificateDocumentData }) {
   if (data.dynamic.kind !== "QTY_ONLY" || config?.kind !== "QTY_ONLY")
     return null;
 
-  const validity = data.equip === "SUIT DANG" ? 24 : 12;
+  const text = config.intro?.replace("{qty}", String(data.dynamic.qty));
 
   return (
     <article className="cdoc">
       <CertHeader data={data} title={config.certTitle} />
       <div className="cdoc-qty-statement">
-        THE FOLLOWING {data.equip.replace(/_/g, " ")} ({data.dynamic.qty}{" "}
-        {config.unit}) HAS BEEN VISUALLY INSPECTED &amp; TESTED AND BEEN FOUND
-        IN GOOD CONDITION. APPROVED AS SOLAS.
+        {text ??
+          `THE FOLLOWING ${data.equip} (${data.dynamic.qty} ${config.unit}) HAS BEEN VISUALLY INSPECTED & TESTED AND BEEN FOUND IN GOOD CONDITION. APPROVED AS SOLAS.`}
       </div>
-      <CertFooter data={data} validity={validity} />
+      ;
+      <CertFooter data={data} validity={config.validity} />
     </article>
   );
 }
@@ -341,25 +350,16 @@ function SetsChecklistDocument({ data }: { data: CertificateDocumentData }) {
   );
 }
 
-function CO2Document({ data }: { data: CertificateDocumentData }) {
-  if (data.dynamic.kind !== "CO2") return null;
+function ChecklistDocument({ data }: { data: CertificateDocumentData }) {
+  const config = EQUIP_CONFIG[data.equip];
+  if (data.dynamic.kind !== "CHECKLIST" || config?.kind !== "CHECKLIST")
+    return null;
   const { specs, checklist } = data.dynamic;
-
   return (
     <article className="cdoc">
-      <CertHeader data={data} title="HIGH PRESSURE CO2 SYSTEM" />
-
-      <table className="cdoc-data">
-        <tbody>
-          {CO2_SPEC_FIELDS.map((f) => (
-            <tr key={f.key}>
-              <td className="l">{f.label}</td>
-              <td className="b">{specs[f.key] ?? ""}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
+      <CertHeader data={data} title={config.certTitle} />
+      <Intro text={config.intro} />
+      <SpecsTable fields={config.specs} specs={specs} />
       <table className="cdoc-data" style={{ marginTop: "1rem" }}>
         <thead>
           <tr>
@@ -371,28 +371,73 @@ function CO2Document({ data }: { data: CertificateDocumentData }) {
           </tr>
         </thead>
         <tbody>
-          {CO2_CHECKLIST.map((item) => {
-            const val = checklist[item.no] ?? "carried";
+          {config.items.map((item) => {
+            const v = checklist[item.no] ?? "carried";
             return (
               <tr key={item.no}>
                 <td>{item.no}</td>
                 <td className="l">{item.description}</td>
-                <td style={{ textAlign: "center" }}>
-                  {val === "carried" ? "X" : ""}
-                </td>
-                <td style={{ textAlign: "center" }}>
-                  {val === "not_carried" ? "X" : ""}
-                </td>
-                <td style={{ textAlign: "center" }}>
-                  {val === "not_applicable" ? "X" : ""}
-                </td>
+                <td>{v === "carried" ? "X" : ""}</td>
+                <td>{v === "not_carried" ? "X" : ""}</td>
+                <td>{v === "not_applicable" ? "X" : ""}</td>
               </tr>
             );
           })}
         </tbody>
       </table>
+      <CertFooter data={data} validity={config.validity} />
+    </article>
+  );
+}
 
-      <CertFooter data={data} />
+function SpecsDocument({ data }: { data: CertificateDocumentData }) {
+  const config = EQUIP_CONFIG[data.equip];
+  if (data.dynamic.kind !== "SPECS" || config?.kind !== "SPECS") return null;
+  return (
+    <article className="cdoc">
+      <CertHeader data={data} title={config.certTitle} />
+      <SpecsTable fields={config.specs} specs={data.dynamic.specs} />
+      <Intro text={config.intro} />
+      <CertFooter data={data} validity={config.validity} />
+    </article>
+  );
+}
+
+function ComboDocument({ data }: { data: CertificateDocumentData }) {
+  const config = EQUIP_CONFIG[data.equip];
+  if (data.dynamic.kind !== "COMBO" || config?.kind !== "COMBO") return null;
+  const { parts } = data.dynamic;
+  return (
+    <article className="cdoc">
+      <CertHeader data={data} title={config.certTitle} />
+      {!config.introAfter && <Intro text={config.intro} />}
+      {config.parts.map((p) => (
+        <table key={p.id} className="cdoc-data">
+          <thead>
+            <tr>
+              <th colSpan={p.columns.length + 1}>{p.title}</th>
+            </tr>
+            <tr>
+              <th>NO</th>
+              {p.columns.map((c) => (
+                <th key={c.key}>{c.label}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(parts[p.id] ?? []).map((row, i) => (
+              <tr key={i}>
+                <td>{i + 1}</td>
+                {p.columns.map((c) => (
+                  <td key={c.key}>{String(row[c.key] ?? "")}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+      {config.introAfter && <Intro text={config.intro} />}
+      <CertFooter data={data} validity={config.validity} />
     </article>
   );
 }
@@ -465,6 +510,14 @@ export function CertificateDocument({
 }: {
   data: CertificateDocumentData;
 }) {
+  if (!data?.dynamic) {
+    return (
+      <div className="p-8 text-center text-sm text-red-600">
+        No dynamic certificate data found.
+      </div>
+    );
+  }
+
   const { kind } = data.dynamic;
   const equip = data.equip;
 
@@ -472,11 +525,8 @@ export function CertificateDocument({
   if (kind === "ITEMS_TABLE" && (equip === "PFE" || equip === "CYLS SET")) {
     return <PFEDocument data={data} />;
   }
-  if (kind === "ITEMS_TABLE") return <ItemsTableDocument data={data} />;
-  if (kind === "QTY_ONLY") return <QtyOnlyDocument data={data} />;
-  if (kind === "SETS_CHECKLIST") return <SetsChecklistDocument data={data} />;
-  if (kind === "CO2") return <CO2Document data={data} />;
-  if (kind === "GANGWAY") return <GangwayDocument data={data} />;
-
+  if (kind === "CHECKLIST") return <ChecklistDocument data={data} />;
+  if (kind === "SPECS") return <SpecsDocument data={data} />;
+  if (kind === "COMBO") return <ComboDocument data={data} />;
   return null;
 }

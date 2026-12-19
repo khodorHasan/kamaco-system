@@ -4,10 +4,9 @@ import { useMemo, useState, type ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CertificateActions } from "./certificate-actions";
 import { EQUIPMENT_TYPES } from "@/lib/constants";
-import type { Certificate } from "@/lib/types";
+import type { Certificate, CertSummary } from "@/lib/types";
 import { equipmentBadgeClass, formatCertDate } from "@/lib/utils";
 import { Combobox } from "./combobox";
-import { getSerials, serialSummary } from "@/lib/certificate-utils";
 
 interface Filters {
   search: string;
@@ -48,7 +47,8 @@ export function CertificateTable({
   title = "Certificates",
   basePath = "/dashboard/certificates",
 }: {
-  certs: Certificate[];
+  // certs: Certificate[];
+  certs: CertSummary[];
   hide?: FilterKey[];
   title?: string;
   basePath?: string;
@@ -71,7 +71,7 @@ export function CertificateTable({
       if (
         query &&
         ![c.ship, c.certNo].some((v) => v.toLowerCase().includes(query)) &&
-        !getSerials(c).some((s) => s.toLowerCase().includes(query))
+        !c.serials.some((s) => s.toLowerCase().includes(query))
       )
         return false;
       if (filters.year && String(c.year) !== filters.year) return false;
@@ -209,7 +209,11 @@ export function CertificateTable({
                       {c.equip}
                     </span>
                   </td>
-                  <td className="serial">{serialSummary(c)}</td>
+                  <td className="serial">
+                    {c.serials.length > 1
+                      ? `${c.serials[0]} +${c.serials.length - 1}`
+                      : (c.serials[0] ?? "")}
+                  </td>
                   <td>{c.place}</td>
                   <td>
                     <CertificateActions id={c.id} />

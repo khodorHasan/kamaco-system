@@ -2,16 +2,14 @@ import { CERT_NUMBER_BASE, DEFAULT_PLACE } from "./constants";
 import {
   EQUIP_CONFIG,
   GANGWAY_ITEMS,
-  CO2_CHECKLIST,
-  CO2_SPEC_FIELDS,
+  type PartDef,
+  type SpecField,
 } from "./certificate-config";
 import type {
+  Certificate,
   CertificateInput,
   DynamicPayload,
   GenericRow,
-  SetsChecklistPayload,
-  CO2Payload,
-  GangwayPayload,
 } from "./types";
 
 // ─── Draft types ──────────────────────────────────────────────────────────────
@@ -47,10 +45,20 @@ export interface SetsChecklistDraft {
   checklist: Record<number, Record<string, boolean>>;
 }
 
-export interface CO2Draft {
-  kind: "CO2";
+export interface ChecklistDraft {
+  kind: "CHECKLIST";
   specs: Record<string, string>;
   checklist: Record<number, "carried" | "not_carried" | "not_applicable">;
+}
+
+export interface SpecsDraft {
+  kind: "SPECS";
+  specs: Record<string, string>;
+}
+
+export interface ComboDraft {
+  kind: "COMBO";
+  parts: Record<string, { key: string; [c: string]: string }[]>;
 }
 
 export interface GangwayDraft {
@@ -65,7 +73,9 @@ export type DynamicDraft =
   | QtyOnlyDraft
   | ItemsTableDraft
   | SetsChecklistDraft
-  | CO2Draft
+  | ChecklistDraft
+  | SpecsDraft
+  | ComboDraft
   | GangwayDraft;
 
 export interface CertificateDraft {
@@ -89,6 +99,28 @@ export interface CertificateDraft {
 let rowSeq = 0;
 function newKey() {
   return `r-${++rowSeq}`;
+}
+
+const mkRow = (p: PartDef, preset: Record<string, string> = {}) =>
+  p.columns.reduce(
+    (a, c) => ({ ...a, [c.key]: preset[c.key] ?? p.defaults?.[c.key] ?? "" }),
+    { key: newKey() } as { key: string; [k: string]: string },
+  );
+
+const blank = (f: SpecField[]) =>
+  Object.fromEntries(f.map((x) => [x.key, ""])) as Record<string, string>;
+
+export function addPartRow(
+  d: ComboDraft,
+  equip: string,
+  partId: string,
+): ComboDraft {
+  const c = EQUIP_CONFIG[equip];
+  const p =
+    c?.kind === "COMBO" ? c.parts.find((x) => x.id === partId) : undefined;
+  return p
+    ? { ...d, parts: { ...d.parts, [partId]: [...d.parts[partId], mkRow(p)] } }
+    : d;
 }
 
 export function createEmptyDynamic(equip: string): DynamicDraft | null {
@@ -123,17 +155,28 @@ export function createEmptyDynamic(equip: string): DynamicDraft | null {
         checklist: {},
       };
 
-    case "CO2": {
-      const specs = CO2_SPEC_FIELDS.reduce(
-        (acc, f) => ({ ...acc, [f.key]: "" }),
-        {} as Record<string, string>,
-      );
-      const checklist = CO2_CHECKLIST.reduce(
-        (acc, item) => ({ ...acc, [item.no]: "carried" as const }),
-        {} as CO2Draft["checklist"],
-      );
-      return { kind: "CO2", specs, checklist };
-    }
+    case "CHECKLIST":
+      return {
+        kind: "CHECKLIST",
+        specs: blank(config.specs),
+        checklist: Object.fromEntries(
+          config.items.map((i) => [i.no, "carried"]),
+        ) as ChecklistDraft["checklist"],
+      };
+
+    case "SPECS":
+      return { kind: "SPECS", specs: blank(config.specs) };
+
+    case "COMBO":
+      return {
+        kind: "COMBO",
+        parts: Object.fromEntries(
+          config.parts.map((p) => [
+            p.id,
+            (p.presets ?? [{}]).map((r) => mkRow(p, r)),
+          ]),
+        ),
+      };
 
     case "GANGWAY": {
       const rows = GANGWAY_ITEMS.reduce(
@@ -224,8 +267,29 @@ function toDynamicPayload(draft: DynamicDraft): DynamicPayload | null {
         checklist: draft.checklist,
       };
 
-    case "CO2":
-      return { kind: "CO2", specs: draft.specs, checklist: draft.checklist };
+    case "CHECKLIST":
+      return {
+        kind: "CHECKLIST",
+        specs: draft.specs,
+        checklist: draft.checklist,
+      } as unknown as DynamicPayload;
+
+    case "SPECS":
+      return {
+        kind: "SPECS",
+        specs: draft.specs,
+      } as unknown as DynamicPayload;
+
+    case "COMBO":
+      return {
+        kind: "COMBO",
+        parts: Object.fromEntries(
+          Object.entries(draft.parts).map(([k, rows]) => [
+            k,
+            rows.map(({ key, ...r }) => r as GenericRow),
+          ]),
+        ),
+      };
 
     case "GANGWAY":
       return { kind: "GANGWAY", rows: draft.rows };
@@ -233,6 +297,58 @@ function toDynamicPayload(draft: DynamicDraft): DynamicPayload | null {
 }
 
 // ─── Row helpers (للاستخدام من الـ modal) ─────────────────────────────────────
+type Row = Record<string, string | number>;
+const withKey = (r: Row) => ({
+  key: newKey(),
+  ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v)])),
+});
+const unDash = (v: string) => (v === "—" ? "" : v);
+
+function toDynamicDraft(p: DynamicPayload): DynamicDraft {
+  switch (p.kind) {
+    case "QTY_ONLY":
+      return { kind: "QTY_ONLY", qty: String(p.qty) };
+    case "ITEMS_TABLE":
+      return { kind: "ITEMS_TABLE", rows: p.rows.map(withKey) };
+    case "SETS_CHECKLIST":
+      return {
+        kind: "SETS_CHECKLIST",
+        sets: p.sets.map(withKey),
+        checklist: p.checklist,
+      };
+    case "CHECKLIST":
+      return { kind: "CHECKLIST", specs: p.specs, checklist: p.checklist };
+    case "SPECS":
+      return { kind: "SPECS", specs: p.specs };
+    case "COMBO":
+      return {
+        kind: "COMBO",
+        parts: Object.fromEntries(
+          Object.entries(p.parts).map(([k, rows]) => [k, rows.map(withKey)]),
+        ),
+      };
+    case "GANGWAY":
+      return { kind: "GANGWAY", rows: p.rows };
+  }
+}
+
+export function draftFromCertificate(c: Certificate): CertificateDraft {
+  return {
+    day: String(c.day),
+    month: String(c.month),
+    year: String(c.year),
+    certNo: c.certNo,
+    orderRef: unDash(c.orderRef),
+    place: c.place,
+    ship: c.ship,
+    flag: unDash(c.flag),
+    callSign: unDash(c.callSign),
+    imo: unDash(c.imo),
+    equip: c.equip,
+    showStamp: c.showStamp,
+    dynamic: toDynamicDraft(c.dynamic),
+  };
+}
 
 export function addTableRow(
   draft: ItemsTableDraft,

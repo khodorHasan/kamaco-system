@@ -4,6 +4,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CertificateDocument } from "@/components/certificate-document";
+import { CertificateAdminActions } from "@/components/certificate-admin-actions";
+import { requireUser } from "@/lib/auth";
 import { getCertificate } from "@/lib/store";
 
 type Params = { id: string };
@@ -14,7 +16,7 @@ export async function generateMetadata({
   params: Promise<Params>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const cert = getCertificate(id);
+  const cert = await getCertificate(id);
   return {
     title: cert
       ? `Certificate ${cert.certNo} — KAMACO`
@@ -24,9 +26,9 @@ export async function generateMetadata({
 
 async function CertificateContent({ params }: { params: Promise<Params> }) {
   const { id } = await params;
-  const cert = getCertificate(id);
+  const cert = await getCertificate(id);
+  const user = await requireUser();
   if (!cert) notFound();
-
   return (
     <>
       <div className="section-header">
@@ -48,6 +50,11 @@ async function CertificateContent({ params }: { params: Promise<Params> }) {
           >
             <LuPrinter aria-hidden="true" /> Print
           </a>
+          <CertificateAdminActions
+            cert={cert}
+            issuedBy={user.name}
+            canDelete={user.role === "Manager"}
+          />
         </div>
       </div>
 

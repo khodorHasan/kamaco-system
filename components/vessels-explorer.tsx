@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LuFileText, LuArrowLeft } from "react-icons/lu";
 import { CertificateActions } from "./certificate-actions";
-import type { Certificate } from "@/lib/types";
+import type { CertSummary } from "@/lib/types";
 import { equipmentBadgeClass, formatCertDate } from "@/lib/utils";
 import { serialSummary } from "@/lib/certificate-utils";
 import { CertificateTable } from "./certificate-table";
@@ -18,7 +18,7 @@ function getShipInitials(name: string): string {
     .toUpperCase();
 }
 
-export function VesselsExplorer({ certs }: { certs: Certificate[] }) {
+export function VesselsExplorer({ certs }: { certs: CertSummary[] }) {
   const router = useRouter();
 
   // null = grid | string = table لسفينة محددة

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { LuArrowLeft, LuCalendar } from "react-icons/lu";
-import type { Certificate } from "@/lib/types";
+import type { CertSummary } from "@/lib/types";
 import { CertificateTable } from "./certificate-table";
 
 const MONTHS = [
@@ -29,7 +29,7 @@ function initials(name: string): string {
     .toUpperCase();
 }
 
-export function YearsExplorer({ certs }: { certs: Certificate[] }) {
+export function YearsExplorer({ certs }: { certs: CertSummary[] }) {
   const [year, setYear] = useState<number | "ALL">("ALL");
   const [month, setMonth] = useState<number | "ALL">("ALL");
   const [ship, setShip] = useState<string | null>(null);

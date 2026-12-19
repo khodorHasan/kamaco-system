@@ -1,10 +1,3 @@
-import type {
-  EquipConfig,
-  ColumnDef,
-  ChecklistRow,
-  CO2SpecField,
-} from "./certificate-config";
-
 // ─── Dynamic payloads ─────────────────────────────────────────────────────────
 
 export interface GenericRow {
@@ -29,10 +22,9 @@ export interface SetsChecklistPayload {
   checklist: Record<number, Record<string, boolean>>;
 }
 
-export interface CO2Payload {
-  kind: "CO2";
+export interface ChecklistPayload {
+  kind: "CHECKLIST";
   specs: Record<string, string>;
-  // checklist item no → "carried" | "not_carried" | "not_applicable"
   checklist: Record<number, "carried" | "not_carried" | "not_applicable">;
 }
 
@@ -44,12 +36,21 @@ export interface GangwayPayload {
     { condition: string; replacedParts: string; remarks: string }
   >;
 }
-
+export interface SpecsPayload {
+  kind: "SPECS";
+  specs: Record<string, string>;
+}
+export interface ComboPayload {
+  kind: "COMBO";
+  parts: Record<string, GenericRow[]>;
+}
 export type DynamicPayload =
   | QtyOnlyPayload
   | ItemsTablePayload
   | SetsChecklistPayload
-  | CO2Payload
+  | ChecklistPayload
+  | SpecsPayload
+  | ComboPayload
   | GangwayPayload;
 
 // ─── Certificate types ────────────────────────────────────────────────────────
@@ -101,3 +102,21 @@ export interface PublicUser {
 export interface UserRecord extends PublicUser {
   passwordHash: string;
 }
+
+export type CertSummary = Pick<
+  Certificate,
+  | "id"
+  | "certNo"
+  | "day"
+  | "month"
+  | "year"
+  | "ship"
+  | "flag"
+  | "callSign"
+  | "imo"
+  | "equip"
+  | "orderRef"
+  | "place"
+  | "issuedBy"
+  | "createdAt"
+> & { serials: string[] };

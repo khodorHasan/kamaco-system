@@ -4,8 +4,8 @@ import { listCertificates } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Years Archive — KAMACO" };
 
-export default function YearsPage() {
-  const certs = listCertificates();
+export default async function YearsPage() {
+  const certs = await listCertificates();
 
   return <YearsExplorer certs={certs} />;
 }

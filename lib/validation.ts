@@ -26,15 +26,22 @@ const setsChecklistSchema = z.object({
   checklist: z.record(z.string(), z.record(z.string(), z.boolean())),
 });
 
-const co2Schema = z.object({
-  kind: z.literal("CO2"),
+const checklistSchema = z.object({
+  kind: z.literal("CHECKLIST"),
   specs: z.record(z.string(), text(120)),
   checklist: z.record(
     z.string(),
     z.enum(["carried", "not_carried", "not_applicable"]),
   ),
 });
-
+const specsSchema = z.object({
+  kind: z.literal("SPECS"),
+  specs: z.record(z.string(), text(120)),
+});
+const comboSchema = z.object({
+  kind: z.literal("COMBO"),
+  parts: z.record(z.string(), z.array(genericRowSchema).max(100)),
+});
 const gangwaySchema = z.object({
   kind: z.literal("GANGWAY"),
   rows: z.record(
@@ -46,12 +53,13 @@ const gangwaySchema = z.object({
     }),
   ),
 });
-
 const dynamicPayloadSchema = z.discriminatedUnion("kind", [
   qtyOnlySchema,
   itemsTableSchema,
   setsChecklistSchema,
-  co2Schema,
+  checklistSchema,
+  specsSchema,
+  comboSchema,
   gangwaySchema,
 ]);
 

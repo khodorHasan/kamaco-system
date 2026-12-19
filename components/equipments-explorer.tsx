@@ -10,7 +10,7 @@ import {
 } from "react-icons/lu";
 import { CertificateActions } from "./certificate-actions";
 import { EQUIPMENT_TYPES } from "@/lib/constants";
-import type { Certificate } from "@/lib/types";
+import type { CertSummary } from "@/lib/types";
 import { equipmentBadgeClass, formatCertDate } from "@/lib/utils";
 import { serialSummary } from "@/lib/certificate-utils";
 import { CertificateTable } from "./certificate-table";
@@ -28,7 +28,7 @@ function getShortCode(equip: string): string {
   return clean.slice(0, 5).toUpperCase();
 }
 
-export function EquipmentsExplorer({ certs }: { certs: Certificate[] }) {
+export function EquipmentsExplorer({ certs }: { certs: CertSummary[] }) {
   const router = useRouter();
 
   const equipmentList = useMemo(() => {

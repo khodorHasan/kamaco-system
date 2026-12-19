@@ -226,62 +226,82 @@ export const CO2_CHECKLIST: { no: number; description: string }[] = [
 
 // ─── Main config ──────────────────────────────────────────────────────────────
 
-interface QtyOnlyConfig {
+export interface SpecField {
+  key: string;
+  label: string;
+  placeholder?: string;
+}
+export interface ChecklistItem {
+  no: number;
+  description: string;
+}
+export interface PartDef {
+  id: string;
+  title: string;
+  columns: ColumnDef[];
+  defaults?: Record<string, string>;
+  presets?: Record<string, string>[]; // صفوف جاهزة
+}
+
+interface Common {
+  certTitle: string;
+  intro?: string; // {qty} بيتبدّل بالكمية
+  introAfter?: boolean; // الجملة تحت الجداول
+  validity?: number; // أشهر، الافتراضي 12
+}
+interface QtyOnlyConfig extends Common {
   kind: "QTY_ONLY";
   unit: string;
-  certTitle: string;
 }
-
-interface ItemsTableConfig {
+interface ItemsTableConfig extends Common {
   kind: "ITEMS_TABLE";
   columns: ColumnDef[];
-  certTitle: string;
 }
-
-interface SetsChecklistConfig {
+interface SetsChecklistConfig extends Common {
   kind: "SETS_CHECKLIST";
   checklistRows: ChecklistRow[];
-  certTitle: string;
 }
-
-interface CO2Config {
-  kind: "CO2";
-  certTitle: string;
+interface ChecklistConfig extends Common {
+  kind: "CHECKLIST";
+  specs: SpecField[];
+  items: ChecklistItem[];
 }
-
-interface GangwayConfig {
+interface SpecsConfig extends Common {
+  kind: "SPECS";
+  specs: SpecField[];
+}
+interface ComboConfig extends Common {
+  kind: "COMBO";
+  parts: PartDef[];
+}
+interface GangwayConfig extends Common {
   kind: "GANGWAY";
-  certTitle: string;
 }
 
 export type EquipConfig =
   | QtyOnlyConfig
   | ItemsTableConfig
   | SetsChecklistConfig
-  | CO2Config
+  | ChecklistConfig
+  | SpecsConfig
+  | ComboConfig
   | GangwayConfig;
 
-export const EQUIP_CONFIG: Record<string, EquipConfig> = {
+const EQUIP_CONFIG_BASE: Record<string, EquipConfig> = {
   // ── QTY_ONLY ──
   "F.BLANKET": {
     kind: "QTY_ONLY",
     unit: "PCS",
     certTitle: "CERTIFICATE OF FIRE BLANKET",
-  },
-  "FS IS L.J": {
-    kind: "QTY_ONLY",
-    unit: "PCS",
-    certTitle: "CERTIFICATE OF LIFE JACKETS",
-  },
-  "FS IS": {
-    kind: "QTY_ONLY",
-    unit: "PIECES",
-    certTitle: "CERTIFICATE OF FIRE MAN SUITE",
+    intro:
+      "{qty} PCS FIRE BLANKET CHECKED. ACCORDING TO SOLAS 74/83, FOUND IN GOOD WORKING CONDITION",
   },
   "EMB LADER": {
     kind: "QTY_ONLY",
     unit: "PCS",
     certTitle: "CERTIFICATE OF PILOT LADDER",
+    intro:
+      "This is to certify, that the under specified {qty} PCS Pilot Ladders on board, have been Tested and found in satisfactory condition and that the quantity available for use complies as per SOLAS Requirements / Chapter II Personal Life - Saving Appliances Resolution MSC.48(66) Testing and Evaluation of Life Saving Appliances Resolution MSC.81(70).",
   },
 
   // ── ITEMS_TABLE ──
@@ -292,15 +312,10 @@ export const EQUIP_CONFIG: Record<string, EquipConfig> = {
   },
   "CYLS SET": {
     kind: "ITEMS_TABLE",
-    columns: PFE_COLS,
-    certTitle: "CERTIFICATE OF FIRE EXTINGUISHERS",
-  },
-  "CYL 1": {
-    kind: "ITEMS_TABLE",
     columns: CYLS_COLS,
     certTitle: "BREATHING AIR APPARATUS - DETAILS (SERVICE CHART E)",
   },
-  "CYL 2": {
+  "CYL 1": {
     kind: "ITEMS_TABLE",
     columns: CYLS_COLS,
     certTitle: "BREATHING AIR APPARATUS - DETAILS (SERVICE CHART E)",
@@ -314,6 +329,7 @@ export const EQUIP_CONFIG: Record<string, EquipConfig> = {
     kind: "ITEMS_TABLE",
     columns: SUIT_COLS,
     certTitle: "CERTIFICATE OF IMMERSION SUITS",
+    validity: 24,
   },
   "LIFEBUOY PL P.F.E": {
     kind: "ITEMS_TABLE",
@@ -338,15 +354,241 @@ export const EQUIP_CONFIG: Record<string, EquipConfig> = {
     certTitle: "CERTIFICATE OF EMERGENCY ESCAPE BREATHING DEVICE",
   },
 
-  // ── CO2 ──
-  "BA CO2 SYSTEM": {
-    kind: "CO2",
-    certTitle: "HIGH PRESSURE CO2 SYSTEM",
-  },
-
   // ── GANGWAY ──
   "GANGWAY CH": {
     kind: "GANGWAY",
     certTitle: "CERTIFICATE OF ANNUAL INSPECTION / TEST OF GANGYWAY LADDERS",
   },
+};
+
+// ─── Data ───
+const numbered = (l: string[]): ChecklistItem[] =>
+  l.map((description, i) => ({ no: i + 1, description }));
+const sf = (key: string, label: string): SpecField => ({ key, label });
+
+const LSA_COLS: ColumnDef[] = [
+  { key: "manufacturer", label: "Manufacturer" },
+  { key: "approval", label: "Approval" },
+  { key: "size", label: "Size" },
+  { key: "qty", label: "Quantity" },
+  { key: "condition", label: "Condition" },
+];
+const LSA_DEF = { approval: "SOLAS 74/83", size: "ADULT", condition: "GOOD" };
+const BUOY_COLS: ColumnDef[] = [
+  { key: "manufacturer", label: "Manufacturer" },
+  { key: "approval", label: "Approval" },
+  { key: "weight", label: "Weight" },
+  { key: "qty", label: "Quantity" },
+  { key: "condition", label: "Condition" },
+];
+const LADDER_COLS: ColumnDef[] = [
+  { key: "qty", label: "Quantity" },
+  { key: "length", label: "Length (mtr)" },
+  { key: "steps", label: "Size of steps (mm)" },
+  { key: "longSteps", label: "Size of long steps (mm)" },
+  { key: "interval", label: "Interval of steps (mm)" },
+  { key: "material", label: "Material of steps" },
+  { key: "string", label: "String - board" },
+];
+const LADDER_DEF = {
+  steps: "520X120X30",
+  interval: "300",
+  material: "Oak-tree",
+  string: "manila rope 65mm",
+};
+const OUTFIT = [
+  ["COSTUME (SUIT) OF THE FIREMAN", "2 PCS"],
+  ["THE HELMET OF THE FIREMAN", "2 PCS"],
+  ["BOOTS OF THE FIREMAN", "2 PAIR"],
+  ["GLOVES OF THE FIREMAN", "2 PAIR"],
+  ["AXE OF THE FIREMAN", "2 PCS"],
+  ["VHF RADIO", "2 PCS"],
+  ["FIREMAN BELT", "2 PCS"],
+  ["CARABINE FOR BELT", "2 PCS"],
+  ["INSURANCE FIREMAN TOW", "2 PCS"],
+].map(([description, qty]) => ({ description, qty }));
+
+const MED_COLS: ColumnDef[] = [
+  { key: "gasType", label: "Type of Gas Cyl." },
+  { key: "serial", label: "Serial No" },
+  { key: "hydro", label: "Last Hydro Date" },
+  { key: "wp", label: "WP (BAR)" },
+  { key: "capacity", label: "Capacity (LTR)" },
+  { key: "testPressure", label: "Test Pressure (BAR)" },
+  { key: "performed", label: "Performed" },
+];
+
+export const EQUIP_CONFIG_EXTRA: Record<string, EquipConfig> = {
+  "BA CO2 SYSTEM": {
+    kind: "CHECKLIST",
+    certTitle: "HIGH PRESSURE CO2 SYSTEM",
+    specs: CO2_SPEC_FIELDS,
+    items: CO2_CHECKLIST,
+  },
+  "FIRE ALARM SYSTEM": {
+    kind: "CHECKLIST",
+    certTitle: "FIRE ALARM SYSTEM (SERVICE CHART J2)",
+    intro:
+      "THIS IS TO CERTIFY THAT FIRE ALARM SYSTEM SPECIFIED ABOVE HAS BEEN SERVICED, OPERATIONALLY TESTED AND FOUND IN GOOD CONDITION IN ACCORDANCE WITH IMO MSC.1/CIRC.1318/REV.1, FLAG AND MANUFACTURER GUIDELINES.",
+    specs: [
+      sf("maker", "Maker"),
+      sf("type", "Type"),
+      sf("date", "Date"),
+      sf("remotePanel", "Remote panel connected"),
+      sf("smoke", "Number of smoke detectors"),
+      sf("heat", "Number of heat detectors"),
+      sf("callPoints", "Number of manual call points"),
+    ],
+    items: numbered([
+      "Main panel & function switches inspected",
+      "Indicator lamp inspected",
+      "Buzzer, alarm circuit, trouble circuit, local alarm inspected",
+      "Zones inspected",
+      "Voltage supply (DC/AC)",
+      "Earth Fault",
+      "Smoke detectors checked",
+      "Flame detectors checked",
+      "Heat detectors checked",
+      "Manual call points checked",
+      "Bell checked",
+    ]),
+  },
+  "MEDICAL OXYGEN SET": {
+    kind: "CHECKLIST",
+    certTitle: "MEDICAL OXYGEN SET (SERVICE CHART M)",
+    intro:
+      "THIS IS TO CERTIFY THAT MEDICAL OXYGEN SPECIFIED BELOW HAS BEEN SERVICED, OPERATIONALLY TESTED AND FOUND IN GOOD CONDITION IN ACCORDANCE WITH IMO GUIDELINES MSC.1/CIRC.1432, FLAG AND MANUFACTURER'S INSTRUCTION.",
+    specs: [sf("total", "Total serviced")],
+    items: numbered([
+      "Set visual inspected",
+      "Set cleaned",
+      "Regulator static pressure tested",
+      "Flowmeter setting / flow tested",
+      "Therapy outlet flow tested",
+      "Demand valve manually tested",
+      "Demand valve automatic/CPR tested",
+      "Patient pressure relief valve tested",
+      "Aspirator suction tested",
+      "Set leak tested",
+      "Ventilation bags checked",
+      "Cylinder inspected according to M1",
+      "Cylinder recharged according to M1",
+      "Cylinder hydrostatic pressure tested according to C",
+    ]),
+  },
+  "FOAM APPLICATOR": {
+    kind: "SPECS",
+    certTitle: "PORTABLE FOAM APPLICATOR (SERVICE CHART U)",
+    intro:
+      "THE ABOVE MENTIONED ITEMS HAVE BEEN TESTED AND FOUND IN GOOD CONDITION ACCORDING TO FLAG AND MANUFACTURER'S INSTRUCTION.",
+    specs: [
+      sf("manufacturer", "Manufacturer"),
+      sf("typeSerial", "Type / Serial No"),
+      sf("capacity", "Foam capacity"),
+      sf("foamType", "Foam type"),
+      sf("qty", "Quantity of applicator"),
+    ],
+  },
+  "MEDICAL OXYGEN CYL": {
+    kind: "COMBO",
+    certTitle: "MEDICAL OXYGEN CYLINDER (SERVICE CHART M1)",
+    intro:
+      "WORKING CODES: 1 Inspection · 2 Recharged · 3 Hydrostatically tested · 4 Valve renewed · 5 Valve repaired · 6 External maintenance · 7 Internal maintenance · 8 New cylinder · 9 Rejected · * Recommendations",
+    parts: [
+      {
+        id: "cyl",
+        title: "MEDICAL OXYGEN CYLINDERS",
+        columns: MED_COLS,
+        defaults: {
+          gasType: "MEDICAL OXYGEN",
+          wp: "150",
+          testPressure: "225",
+          performed: "1",
+        },
+      },
+    ],
+  },
+  LSA: {
+    kind: "COMBO",
+    certTitle: "PERSONAL LIFE SAVING APPLIANCES (L.S.A)",
+    intro:
+      "This is to certify that the under specified PERSONAL LIFE SAVING APPLIANCES - on board of the above ship - have been inspected visually and found in a satisfactory condition. Quantity available for use complies with SOLAS requirements.",
+    parts: [
+      {
+        id: "is",
+        title: "IMMERSION SUIT",
+        columns: LSA_COLS,
+        defaults: LSA_DEF,
+      },
+      { id: "lj", title: "LIFE JACKET", columns: LSA_COLS, defaults: LSA_DEF },
+      {
+        id: "lb",
+        title: "LIFE BUOY",
+        columns: BUOY_COLS,
+        defaults: { approval: "SOLAS 74/83", condition: "GOOD" },
+      },
+    ],
+  },
+  "FIREMAN SUIT": {
+    kind: "COMBO",
+    certTitle: "FIREMAN SUIT (SERVICE CHART N)",
+    introAfter: true,
+    intro:
+      "THE ABOVE MENTIONED ITEMS HAVE BEEN TESTED AND FOUND IN GOOD CONDITION ACCORDING FLAG AND MANUFACTURE'S GUIDELINES.",
+    parts: [
+      {
+        id: "suits",
+        title: "FIREMAN SUIT",
+        defaults: { type: "FIREMAN SUIT", mnfDate: "N/A", condition: "GOOD" },
+        columns: [
+          { key: "maker", label: "Maker" },
+          { key: "type", label: "Type" },
+          { key: "serial", label: "Serial Number" },
+          { key: "mnfDate", label: "Mnf. Date" },
+          { key: "condition", label: "Condition" },
+        ],
+      },
+      {
+        id: "outfit",
+        title: "FIREMAN OUTFIT",
+        presets: OUTFIT,
+        columns: [
+          { key: "description", label: "Description" },
+          { key: "qty", label: "Quantity" },
+        ],
+      },
+    ],
+  },
+  "PILOT & EMB LADDER": {
+    kind: "COMBO",
+    certTitle: "LADDER INSPECTION (SERVICE CHART N1)",
+    introAfter: true,
+    intro: "VISUALLY INSPECTED AND FOUND IN GOOD CONDITION.",
+    parts: [
+      {
+        id: "pilot",
+        title: "PILOT LADDER",
+        columns: LADDER_COLS,
+        defaults: { ...LADDER_DEF, longSteps: "1800X120X30" },
+      },
+      {
+        id: "emb",
+        title: "EMBARKATION LADDER",
+        columns: LADDER_COLS,
+        defaults: { ...LADDER_DEF, longSteps: "-" },
+      },
+    ],
+  },
+  "LIFE JACKET": {
+    kind: "QTY_ONLY",
+    unit: "PCS",
+    certTitle: "CERTIFICATE OF LIFE JACKETS",
+    intro:
+      "THE FOLLOWING LIFE JACKETS ( {qty} PCS ) HAS BEEN VISUALLY INSPECTED & TESTED AND BEEN FOUND IN GOOD CONDITION COMPLYING WITH THE REQUIREMENTS ( WHISTLE, REFLECTIVE TAPES ). SOLAS APPROVED.",
+  },
+};
+
+export const EQUIP_CONFIG: Record<string, EquipConfig> = {
+  ...EQUIP_CONFIG_BASE,
+  ...EQUIP_CONFIG_EXTRA,
 };

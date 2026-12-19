@@ -5,8 +5,8 @@ import { listCertificates } from "@/lib/store";
 
 export const metadata: Metadata = { title: "Shipments — KAMACO" };
 
-export default function ShipmentsPage() {
-  const vessels = buildVessels(listCertificates());
+export default async function ShipmentsPage() {
+  const vessels = buildVessels(await listCertificates());
 
   return (
     <>

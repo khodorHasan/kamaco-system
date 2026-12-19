@@ -1,4 +1,4 @@
-import type { Certificate, Vessel } from "./types";
+import type { CertSummary, Vessel } from "./types";
 import { MONTH_SHORT } from "./constants";
 import { formatCertDate } from "./utils";
 
@@ -10,7 +10,7 @@ export interface DashboardStats {
 }
 
 export function computeDashboardStats(
-  certs: Certificate[],
+  certs: CertSummary[],
   now: Date,
 ): DashboardStats {
   const month = now.getMonth() + 1;
@@ -23,10 +23,10 @@ export function computeDashboardStats(
   };
 }
 
-const dateKey = (c: Certificate) => c.year * 10000 + c.month * 100 + c.day;
+const dateKey = (c: CertSummary) => c.year * 10000 + c.month * 100 + c.day;
 
-/** Groups certificates by vessel, tracking the most recent service date for each. */
-export function buildVessels(certs: Certificate[]): Vessel[] {
+/** Groups CertSummarys by vessel, tracking the most recent service date for each. */
+export function buildVessels(certs: CertSummary[]): Vessel[] {
   const vessels = new Map<string, Vessel>();
   for (const c of certs) {
     const key = dateKey(c);

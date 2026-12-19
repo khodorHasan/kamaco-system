@@ -4,15 +4,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { downloadCertificatePdf } from "@/lib/download-pdf";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { createCertificate } from "@/app/actions/certificates";
+import {
+  createCertificate,
+  updateCertificate,
+} from "@/app/actions/certificates";
 import { CertificateDocument } from "./certificate-document";
 import { EQUIPMENT_TYPES } from "@/lib/constants";
-import {
-  EQUIP_CONFIG,
-  GANGWAY_ITEMS,
-  CO2_CHECKLIST,
-  CO2_SPEC_FIELDS,
-} from "@/lib/certificate-config";
+import { EQUIP_CONFIG, GANGWAY_ITEMS } from "@/lib/certificate-config";
 import {
   createDraft,
   createEmptyDynamic,
@@ -22,17 +20,21 @@ import {
   type CertificateDraft,
   type DraftTextField,
   type ItemsTableDraft,
+  type ChecklistDraft,
   type SetsChecklistDraft,
-  type CO2Draft,
   type GangwayDraft,
+  ComboDraft,
+  addPartRow,
+  draftFromCertificate,
 } from "@/lib/certificate-form";
-import type { CertificateDocumentData } from "@/lib/types";
+import type { Certificate, CertificateDocumentData } from "@/lib/types";
 
 interface Props {
   issuedBy: string;
   existingCertCount: number;
   onClose: () => void;
   onSaved: () => void;
+  initial?: Certificate;
 }
 
 // ─── Shared field wrapper ─────────────────────────────────────────────────────
@@ -308,36 +310,48 @@ function SetsChecklistSection({
   );
 }
 
-function CO2Section({
-  draft,
+function SpecsFields({
+  fields,
+  specs,
   onChange,
 }: {
-  draft: CO2Draft;
-  onChange: (d: CO2Draft) => void;
+  fields: { key: string; label: string }[];
+  specs: Record<string, string>;
+  onChange: (s: Record<string, string>) => void;
 }) {
-  const setSpec = (key: string, value: string) =>
-    onChange({ ...draft, specs: { ...draft.specs, [key]: value } });
-
-  const setChecklist = (no: number, value: CO2Draft["checklist"][number]) =>
-    onChange({ ...draft, checklist: { ...draft.checklist, [no]: value } });
-
   return (
-    <div className="co2-section">
-      {/* Specs */}
-      <div className="form-grid">
-        {CO2_SPEC_FIELDS.map((f) => (
-          <Field key={f.key} id={`co2-${f.key}`} label={f.label}>
-            <input
-              id={`co2-${f.key}`}
-              // placeholder={f.placeholder}
-              value={draft.specs[f.key] ?? ""}
-              onChange={(e) => setSpec(f.key, e.target.value)}
-            />
-          </Field>
-        ))}
-      </div>
+    <div className="form-grid">
+      {fields.map((f) => (
+        <Field key={f.key} id={`spec-${f.key}`} label={f.label}>
+          <input
+            id={`spec-${f.key}`}
+            value={specs[f.key] ?? ""}
+            onChange={(e) => onChange({ ...specs, [f.key]: e.target.value })}
+          />
+        </Field>
+      ))}
+    </div>
+  );
+}
 
-      {/* Checklist */}
+function ChecklistSection({
+  draft,
+  equip,
+  onChange,
+}: {
+  draft: ChecklistDraft;
+  equip: string;
+  onChange: (d: ChecklistDraft) => void;
+}) {
+  const config = EQUIP_CONFIG[equip];
+  if (config?.kind !== "CHECKLIST") return null;
+  return (
+    <div>
+      <SpecsFields
+        fields={config.specs}
+        specs={draft.specs}
+        onChange={(specs) => onChange({ ...draft, specs })}
+      />
       <div className="table-scroll" style={{ marginTop: "1rem" }}>
         <table className="ext-table">
           <thead>
@@ -350,7 +364,7 @@ function CO2Section({
             </tr>
           </thead>
           <tbody>
-            {CO2_CHECKLIST.map((item) => {
+            {config.items.map((item) => {
               const val = draft.checklist[item.no] ?? "carried";
               return (
                 <tr key={item.no}>
@@ -361,9 +375,14 @@ function CO2Section({
                       <td key={opt} style={{ textAlign: "center" }}>
                         <input
                           type="radio"
-                          name={`co2-check-${item.no}`}
+                          name={`chk-${item.no}`}
                           checked={val === opt}
-                          onChange={() => setChecklist(item.no, opt)}
+                          onChange={() =>
+                            onChange({
+                              ...draft,
+                              checklist: { ...draft.checklist, [item.no]: opt },
+                            })
+                          }
                         />
                       </td>
                     ),
@@ -375,6 +394,91 @@ function CO2Section({
         </table>
       </div>
     </div>
+  );
+}
+
+function ComboSection({
+  draft,
+  equip,
+  onChange,
+}: {
+  draft: ComboDraft;
+  equip: string;
+  onChange: (d: ComboDraft) => void;
+}) {
+  const config = EQUIP_CONFIG[equip];
+  if (config?.kind !== "COMBO") return null;
+  const setRows = (id: string, rows: ComboDraft["parts"][string]) =>
+    onChange({ ...draft, parts: { ...draft.parts, [id]: rows } });
+  return (
+    <>
+      {config.parts.map((p) => {
+        const rows = draft.parts[p.id] ?? [];
+        return (
+          <div key={p.id} className="form-section">
+            <h3>{p.title}</h3>
+            <div className="table-scroll">
+              <table className="ext-table">
+                <thead>
+                  <tr>
+                    {p.columns.map((c) => (
+                      <th key={c.key}>{c.label}</th>
+                    ))}
+                    <th />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r, ri) => (
+                    <tr key={r.key}>
+                      {p.columns.map((c) => (
+                        <td key={c.key}>
+                          <input
+                            aria-label={c.label}
+                            value={r[c.key] ?? ""}
+                            onChange={(e) =>
+                              setRows(
+                                p.id,
+                                rows.map((x, i) =>
+                                  i === ri
+                                    ? { ...x, [c.key]: e.target.value }
+                                    : x,
+                                ),
+                              )
+                            }
+                          />
+                        </td>
+                      ))}
+                      <td>
+                        <button
+                          type="button"
+                          className="row-remove"
+                          aria-label="Remove row"
+                          onClick={() =>
+                            setRows(
+                              p.id,
+                              rows.filter((_, i) => i !== ri),
+                            )
+                          }
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <button
+                type="button"
+                className="add-row"
+                onClick={() => onChange(addPartRow(draft, equip, p.id))}
+              >
+                + Add Row
+              </button>
+            </div>
+          </div>
+        );
+      })}
+    </>
   );
 }
 
@@ -456,12 +560,15 @@ export function NewCertificateModal({
   existingCertCount,
   onClose,
   onSaved,
+  initial,
 }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2>(1);
-  const [certId] = useState(() => crypto.randomUUID());
+  const [certId] = useState(() => initial?.id ?? crypto.randomUUID());
   const [draft, setDraft] = useState<CertificateDraft>(() =>
-    createDraft(new Date(), existingCertCount),
+    initial
+      ? draftFromCertificate(initial)
+      : createDraft(new Date(), existingCertCount),
   );
   const [preview, setPreview] = useState<CertificateDocumentData | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -526,14 +633,20 @@ export function NewCertificateModal({
       return;
     }
     setError(null);
-    setPreview({ id: certId, issuedBy, ...input });
+    setPreview({
+      id: certId,
+      issuedBy: initial?.issuedBy ?? issuedBy,
+      ...input,
+    });
   }
 
   async function handleSave() {
     if (!preview) return;
     setSaving(true);
     setError(null);
-    const result = await createCertificate(preview);
+    const result = initial
+      ? await updateCertificate(preview)
+      : await createCertificate(preview);
     setSaving(false);
     if (!result.ok) {
       setError(result.error);
@@ -560,7 +673,9 @@ export function NewCertificateModal({
           aria-labelledby="cert-modal-title"
         >
           <div className="modal-head">
-            <h2 id="cert-modal-title"> New Certificate </h2>
+            <h2 id="cert-modal-title">
+              {initial ? "Edit Certificate" : "New Certificate"}
+            </h2>
             {/* Step indicator */}
             {!preview && (
               <div className="step-indicator">
@@ -639,6 +754,7 @@ export function NewCertificateModal({
                   <Field id="cert-equip" label="Equipment Category">
                     <select
                       id="cert-equip"
+                      disabled={!!initial}
                       value={draft.equip}
                       onChange={(e) => setField("equip", e.target.value)}
                     >
@@ -704,12 +820,31 @@ export function NewCertificateModal({
                   />
                 )}
 
-                {draft.dynamic?.kind === "CO2" && (
-                  <CO2Section
+                {draft.dynamic?.kind === "CHECKLIST" && (
+                  <ChecklistSection
                     draft={draft.dynamic}
-                    onChange={(d) =>
-                      setDraft((prev) => ({ ...prev, dynamic: d }))
-                    }
+                    equip={draft.equip}
+                    onChange={(d) => setDraft((p) => ({ ...p, dynamic: d }))}
+                  />
+                )}
+                {draft.dynamic?.kind === "SPECS" &&
+                  config?.kind === "SPECS" && (
+                    <SpecsFields
+                      fields={config.specs}
+                      specs={draft.dynamic.specs}
+                      onChange={(specs) =>
+                        setDraft((p) => ({
+                          ...p,
+                          dynamic: { kind: "SPECS", specs },
+                        }))
+                      }
+                    />
+                  )}
+                {draft.dynamic?.kind === "COMBO" && (
+                  <ComboSection
+                    draft={draft.dynamic}
+                    equip={draft.equip}
+                    onChange={(d) => setDraft((p) => ({ ...p, dynamic: d }))}
                   />
                 )}
 

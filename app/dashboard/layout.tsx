@@ -6,7 +6,7 @@ import { AppShell } from "@/components/app-shell";
 
 async function AuthedShell({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
-  const existingCertCount = listCertificates().length;
+  const existingCertCount = (await listCertificates()).length;
 
   return (
     <AppShell user={user} existingCertCount={existingCertCount}>

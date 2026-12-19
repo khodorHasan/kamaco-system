@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "KAMACO Certificate" };
 async function PrintContent({ params }: { params: Promise<{ id: string }> }) {
   await requireUser();
   const { id } = await params;
-  const cert = getCertificate(id);
+  const cert = await getCertificate(id);
   if (!cert) notFound();
 
   return (

@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Dashboard — KAMACO" };
 
 async function DashboardContent() {
   await connection(); // لازم قبل أي new Date()
-  const certs = listCertificates();
+  const certs = await listCertificates();
   const stats = computeDashboardStats(certs, new Date());
 
   return (
