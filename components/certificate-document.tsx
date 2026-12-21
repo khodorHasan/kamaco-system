@@ -1,6 +1,7 @@
 import type { CertificateDocumentData } from "@/lib/types";
 import { EQUIP_CONFIG, GANGWAY_ITEMS } from "@/lib/certificate-config";
 import { CertQr } from "./cert-qr";
+
 // ─── Shared header / footer ───────────────────────────────────────────────────
 const Intro = ({ text }: { text?: string }) =>
   text ? <p className="cdoc-notes">{text}</p> : null;
@@ -35,10 +36,19 @@ function CertHeader({
   return (
     <>
       <header className="cdoc-header">
-        <CertQr id={data.id} />
+        <div className="cdoc-side">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/logo.webp"
+            alt="Kamaco"
+            className="cdoc-logo-left"
+            loading="eager"
+            decoding="sync"
+          />
+          <CertQr id={data.id} />
+        </div>
 
         <div className="cdoc-brand">
-          <div className="cdoc-brand-mark"></div>
           <div>
             <div className="cdoc-company">KAMACO S.A.R.L</div>
             <div className="cdoc-line-lg">
@@ -56,8 +66,31 @@ function CertHeader({
             </div>
           </div>
         </div>
+
         <div className="cdoc-reg">
-          <strong>INTLREG</strong> PRS · DBS
+          {/* eslint-disable @next/next/no-img-element */}
+          <img
+            src="/prs-logo.png"
+            alt="PRS"
+            className="cdoc-reg-main"
+            loading="eager"
+            decoding="sync"
+          />
+          <div className="cdoc-reg-stack">
+            <img
+              src="/intlreg-logo.png"
+              alt="INTLREG"
+              loading="eager"
+              decoding="sync"
+            />
+            <img
+              src="/irclass-logo.png"
+              alt="Class society"
+              loading="eager"
+              decoding="sync"
+            />
+          </div>
+          {/* eslint-enable @next/next/no-img-element */}
         </div>
       </header>
 

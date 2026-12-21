@@ -8,6 +8,7 @@ import {
   createCertificate,
   updateCertificate,
 } from "@/app/actions/certificates";
+import { certFileName } from "@/lib/cert-filename";
 import { CertificateDocument } from "./certificate-document";
 import { EQUIPMENT_TYPES } from "@/lib/constants";
 import { EQUIP_CONFIG, GANGWAY_ITEMS } from "@/lib/certificate-config";
@@ -582,7 +583,12 @@ export function NewCertificateModal({
     if (!el || !preview) return;
     setDownloading(true);
     try {
-      const name = `${preview.certNo}_${preview.ship}`.replace(/[^\w-]+/g, "_");
+      const name = certFileName(
+        preview.equip,
+        preview.day,
+        preview.month,
+        preview.year,
+      );
       await downloadCertificatePdf(el, `${name}.pdf`);
     } catch {
       setError("Could not generate the PDF.");

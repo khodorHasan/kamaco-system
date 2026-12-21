@@ -1,24 +1,11 @@
-/**
- * In-memory data store.
- *
- * This matches the prototype's behaviour: data lives in the server process and resets on restart.
- * Everything reads and writes through the functions below, so swapping in a real database
- * (Prisma, Drizzle, etc.) only requires changing this file.
- *
- * The state is stored on globalThis so it survives Next.js hot reloads in development.
- */
-import { hashPassword, verifyPassword } from "./password";
 import type {
   Certificate,
   CertificateDocumentData,
-  PublicUser,
-  UserRecord,
   CertSummary,
 } from "./types";
 import { cacheLife, cacheTag } from "next/cache";
 import { sb } from "./supabase-admin";
 import { getSerials } from "./certificate-utils";
-
 const LIGHT =
   "id,cert_no,day,month,year,ship,flag,call_sign,imo,equip,order_ref,place,serials,issued_by,created_at";
 
@@ -142,95 +129,4 @@ export async function updateCertificate(c: CertificateDocumentData) {
 export async function deleteCertificate(id: string) {
   const { error } = await sb.from("certificates").delete().eq("id", id);
   if (error) throw error;
-}
-
-interface StoreShape {
-  users: UserRecord[];
-}
-
-const globalForStore = globalThis as unknown as { __kamacoStore?: StoreShape };
-
-function seed(): StoreShape {
-  return {
-    users: [
-      {
-        username: "admin",
-        passwordHash: hashPassword("kamaco2026"),
-        name: "Fadi Kamaraldine",
-        role: "Manager",
-        device: "Office PC — Tripoli",
-      },
-      {
-        username: "hassan",
-        passwordHash: hashPassword("hassan123"),
-        name: "Hassan Khalil",
-        role: "Inspector",
-        device: "",
-      },
-      {
-        username: "mohammad",
-        passwordHash: hashPassword("mohammad2026"),
-        name: "Mohammad Haddad",
-        role: "Secretary",
-        device: "",
-      },
-      {
-        username: "sami",
-        passwordHash: hashPassword("sami123"),
-        name: "Sami Nassar",
-        role: "Technician",
-        device: "",
-      },
-      {
-        username: "layla",
-        passwordHash: hashPassword("layla2026"),
-        name: "Layla Saad",
-        role: "Inspector",
-        device: "",
-      },
-    ],
-  };
-}
-
-function db(): StoreShape {
-  if (!globalForStore.__kamacoStore) {
-    globalForStore.__kamacoStore = seed();
-  }
-  return globalForStore.__kamacoStore;
-}
-
-function toPublicUser({
-  passwordHash: _omit,
-  ...user
-}: UserRecord): PublicUser {
-  return user;
-}
-
-// ── Users ────────────────────────────────────────────────
-
-export function listUsers(): PublicUser[] {
-  return db().users.map(toPublicUser);
-}
-
-export function findPublicUser(username: string): PublicUser | undefined {
-  const user = db().users.find((u) => u.username === username);
-  return user ? toPublicUser(user) : undefined;
-}
-
-export function authenticate(
-  username: string,
-  password: string,
-): PublicUser | null {
-  const user = db().users.find((u) => u.username === username);
-  if (!user || !verifyPassword(password, user.passwordHash)) return null;
-  return toPublicUser(user);
-}
-
-/** Records the device on first login, as the prototype did. */
-export function registerDeviceIfMissing(
-  username: string,
-  device: string,
-): void {
-  const user = db().users.find((u) => u.username === username);
-  if (user && !user.device) user.device = device;
 }

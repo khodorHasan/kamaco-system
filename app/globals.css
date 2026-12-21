@@ -1122,6 +1122,48 @@ table.data td.empty {
 
 /* ── CERTIFICATE DOCUMENT ──────────────────────────── */
 
+.cdoc-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cdoc-brand {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.cdoc-company {
+  font-size: 20px;
+  font-weight: 700;
+  color: #131313;
+}
+
+.cdoc-line-lg {
+  font-size: 11px;
+  font-weight: 600;
+  color: #131313;
+}
+
+.cdoc-line {
+  font-size: 9.5px;
+  color: #131313;
+}
+
+.cdoc-reg {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
 .cert-preview {
   background: #ffffff;
   border: 1px solid var(--steel-dark);
@@ -1135,18 +1177,24 @@ table.data td.empty {
   zoom: 1.3;
 }
 
-.cdoc-header {
+.cdoc-side {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 6px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  width: 84px;
+  flex: 0 0 84px;
 }
 
 .cdoc-qr {
-  width: 64px;
-  flex: 0 0 auto;
-  text-align: center;
+  width: 100%;
+}
+
+.cdoc-logo-left {
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  display: block;
 }
 
 .cdoc-qr-box {
@@ -1184,16 +1232,6 @@ table.data td.empty {
   margin-top: 2px;
 }
 
-.cdoc-brand {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 0 10px;
-  text-align: center;
-}
-
 .cdoc-brand-mark {
   font-size: 9px;
   color: #555;
@@ -1209,29 +1247,6 @@ table.data td.empty {
   color: #0b1f3a;
 }
 
-.cdoc-company {
-  font-size: 22px;
-  font-weight: 700;
-  color: #131313;
-}
-
-.cdoc-line-lg {
-  font-size: 14px;
-  color: #131313;
-}
-
-.cdoc-line {
-  font-size: 12px;
-  color: #131313;
-}
-
-.cdoc-reg {
-  font-size: 8px;
-  color: #131313;
-  text-align: center;
-  flex-shrink: 0;
-}
-
 .cdoc-reg strong {
   display: block;
 }
@@ -1245,7 +1260,33 @@ table.data td.empty {
   font-weight: 600;
   margin: 8px 0;
 }
+.cdoc-logo-left {
+  height: 58px;
+  width: auto;
+  flex: 0 0 auto;
+  object-fit: contain;
+  display: block;
+}
 
+.cdoc-reg-main {
+  height: 58px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.cdoc-reg-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.cdoc-reg-stack img {
+  height: 27px;
+  width: auto;
+  object-fit: contain;
+  display: block;
+}
 .cdoc table {
   width: 100%;
   border-collapse: collapse;

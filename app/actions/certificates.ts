@@ -39,12 +39,8 @@ export async function updateCertificate(input: unknown) {
 }
 
 export async function removeCertificate(id: string) {
-  const user = await requireUser();
-  if (user.role !== "Manager")
-    return {
-      ok: false as const,
-      error: "Only managers can delete certificates",
-    };
+  await requireUser();
+
   try {
     await dbDelete(id);
     await notify(id);
@@ -55,7 +51,7 @@ export async function removeCertificate(id: string) {
 }
 
 export async function createCertificate(input: unknown) {
-  const user = await requireUser();
+  await requireUser();
   const parsed = certificateInputSchema.safeParse(input);
   if (!parsed.success)
     return {
@@ -64,7 +60,7 @@ export async function createCertificate(input: unknown) {
     };
 
   try {
-    const id = await addCertificate({ ...parsed.data, issuedBy: user.name });
+    const id = await addCertificate({ ...parsed.data, issuedBy: "System" });
     updateTag("certs"); // الكاش بيتجدد فوراً لهالمستخدم
     await sb.channel("certs").httpSend("changed", { id }); // بلّغ الأجهزة التانية
     return { ok: true as const, id };

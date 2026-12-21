@@ -16,7 +16,7 @@ export async function generateMetadata({
   params: Promise<Params>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const cert = await getCertificate(id);
+  const [cert] = await Promise.all([getCertificate(id), requireUser()]);
   return {
     title: cert
       ? `Certificate ${cert.certNo} — KAMACO`
@@ -26,8 +26,7 @@ export async function generateMetadata({
 
 async function CertificateContent({ params }: { params: Promise<Params> }) {
   const { id } = await params;
-  const cert = await getCertificate(id);
-  const user = await requireUser();
+  const [cert] = await Promise.all([getCertificate(id), requireUser()]);
   if (!cert) notFound();
   return (
     <>
@@ -52,8 +51,8 @@ async function CertificateContent({ params }: { params: Promise<Params> }) {
           </a>
           <CertificateAdminActions
             cert={cert}
-            issuedBy={user.name}
-            canDelete={user.role === "Manager"}
+            issuedBy={cert.issuedBy}
+            canDelete
           />
         </div>
       </div>

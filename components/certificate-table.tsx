@@ -70,7 +70,9 @@ export function CertificateTable({
     return certs.filter((c) => {
       if (
         query &&
-        ![c.ship, c.certNo].some((v) => v.toLowerCase().includes(query)) &&
+        ![c.ship, c.certNo, c.orderRef].some((v) =>
+          v.toLowerCase().includes(query),
+        ) &&
         !c.serials.some((s) => s.toLowerCase().includes(query))
       )
         return false;
@@ -210,9 +212,11 @@ export function CertificateTable({
                     </span>
                   </td>
                   <td className="serial">
-                    {c.serials.length > 1
-                      ? `${c.serials[0]} +${c.serials.length - 1}`
-                      : (c.serials[0] ?? "")}
+                    {c.serials.length > 0
+                      ? c.serials.length > 1
+                        ? `${c.serials[0]} +${c.serials.length - 1}`
+                        : c.serials[0]
+                      : c.orderRef}
                   </td>
                   <td>{c.place}</td>
                   <td>

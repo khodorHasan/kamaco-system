@@ -93,14 +93,8 @@ export interface Vessel {
 }
 
 export interface PublicUser {
-  username: string;
   name: string;
-  role: string;
-  device: string;
-}
-
-export interface UserRecord extends PublicUser {
-  passwordHash: string;
+  sessionId: string;
 }
 
 export type CertSummary = Pick<

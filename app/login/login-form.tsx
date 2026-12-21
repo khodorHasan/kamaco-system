@@ -6,7 +6,7 @@ import { login, type LoginState } from "@/app/actions/auth";
 
 const INITIAL_STATE: LoginState = {};
 
-export function LoginForm({}: { showDemoHint: boolean }) {
+export function LoginForm() {
   const [state, formAction] = useActionState(login, INITIAL_STATE);
 
   return (
@@ -19,6 +19,21 @@ export function LoginForm({}: { showDemoHint: boolean }) {
 
         <form action={formAction}>
           <div className="form-group form-spaced">
+            <label htmlFor="name">Your name</label>
+            <input
+              id="name"
+              name="name"
+              type="text"
+              autoComplete="name"
+              placeholder="Your full name"
+              defaultValue={state.name}
+              minLength={2}
+              maxLength={40}
+              required
+              autoFocus
+            />
+          </div>
+          <div className="form-group form-spaced">
             <label htmlFor="username">Username</label>
             <input
               id="username"
@@ -27,7 +42,6 @@ export function LoginForm({}: { showDemoHint: boolean }) {
               autoComplete="username"
               placeholder="Enter username"
               required
-              autoFocus
             />
           </div>
           <div className="form-group form-spaced-lg">
@@ -49,7 +63,6 @@ export function LoginForm({}: { showDemoHint: boolean }) {
             {state.error}
           </p>
         )}
-        {/* {showDemoHint && <p className="login-hint">Demo: admin / kamaco2026</p>} */}
       </div>
     </div>
   );

@@ -4,11 +4,15 @@ import { QRCodeSVG } from "qrcode.react";
 
 export function CertQr({ id }: { id: string }) {
   const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
-  // عدّل المسار حسب صفحة الـ view عندك
-  const url = `${base}/certificates/${id}`;
+  const url = `${base}/dashboard/certificates/${id}`;
   return (
     <div className="cdoc-qr">
-      <QRCodeSVG value={url} size={84} level="M" />
+      <QRCodeSVG
+        value={url}
+        size={256}
+        level="M"
+        style={{ width: "100%", height: "auto", display: "block" }}
+      />
     </div>
   );
 }

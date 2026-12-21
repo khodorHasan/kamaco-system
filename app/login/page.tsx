@@ -17,7 +17,7 @@ export default function LoginPage() {
       <Suspense fallback={null}>
         <RedirectIfSignedIn />
       </Suspense>
-      <LoginForm showDemoHint={false} />
+      <LoginForm />
     </>
   );
 }
