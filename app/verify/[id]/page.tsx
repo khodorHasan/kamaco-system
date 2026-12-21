@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { CertificateDocument } from "@/components/certificate-document";
+import { FitToWidth } from "@/components/fit-to-width";
 import { EQUIP_CONFIG } from "@/lib/certificate-config";
 import { getCertificateForVerification } from "@/lib/store";
 
@@ -41,56 +43,19 @@ const COLORS = {
   invalid: { bg: "#fdedec", border: "#c0392b", text: "#922b21" },
 } as const;
 
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        gap: 16,
-        padding: "10px 0",
-        borderBottom: "1px solid #eef2f6",
-      }}
-    >
-      <span style={{ color: "#5a6a7a", fontSize: 13 }}>{label}</span>
-      <strong
-        style={{ fontSize: 14, textAlign: "right", wordBreak: "break-word" }}
-      >
-        {value || "—"}
-      </strong>
-    </div>
-  );
-}
-
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main
       style={{
         minHeight: "100vh",
         background: "#f8f9fa",
-        padding: "24px 16px",
+        padding: "16px 12px 32px",
         display: "flex",
         justifyContent: "center",
         alignItems: "flex-start",
       }}
     >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 480,
-          background: "#fff",
-          borderRadius: 12,
-          padding: 24,
-        }}
-      >
-        <div style={{ textAlign: "center", marginBottom: 18 }}>
-          <div style={{ fontSize: 20, fontWeight: 700 }}>KAMACO S.A.R.L</div>
-          <div style={{ fontSize: 12, color: "#5a6a7a" }}>
-            Certificate Verification
-          </div>
-        </div>
-        {children}
-      </div>
+      <div style={{ width: "100%", maxWidth: 760 }}>{children}</div>
     </main>
   );
 }
@@ -114,11 +79,11 @@ function Banner({
         color: c.text,
         borderRadius: 8,
         padding: "14px 16px",
-        marginBottom: 16,
+        marginBottom: 14,
       }}
     >
       <div style={{ fontWeight: 700, fontSize: 16 }}>{title}</div>
-      <div style={{ fontSize: 13, marginTop: 4 }}>{text}</div>
+      <div style={{ fontSize: 13, marginTop: 4, lineHeight: 1.5 }}>{text}</div>
     </div>
   );
 }
@@ -141,7 +106,7 @@ async function VerifyContent({ params }: { params: Promise<Params> }) {
           text="This certificate does not exist in our records. Do not rely on the paper copy. Contact KAMACO to confirm."
         />
         <p style={{ fontSize: 12, color: "#5a6a7a" }}>
-          Verified: {timeFmt.format(now)} (Beirut time)
+          Checked: {timeFmt.format(now)} (Beirut time)
         </p>
       </Shell>
     );
@@ -154,7 +119,8 @@ async function VerifyContent({ params }: { params: Promise<Params> }) {
       : 12;
   const expiresAt = Date.UTC(cert.year, cert.month - 1 + months, cert.day);
   const expired = now > expiresAt;
-  const expiryDate = new Date(expiresAt);
+  const exp = new Date(expiresAt);
+  const expText = `${exp.getUTCDate()} ${MONTHS[exp.getUTCMonth()]} ${exp.getUTCFullYear()}`;
 
   return (
     <Shell>
@@ -162,41 +128,34 @@ async function VerifyContent({ params }: { params: Promise<Params> }) {
         <Banner
           tone="expired"
           title="Certificate found, but expired"
-          text={`Valid for ${months} months from the service date.`}
+          text={`Validity ended on ${expText} (${months} months from the service date).`}
         />
       ) : (
         <Banner
           tone="valid"
           title="Certificate found in our records"
-          text="Now compare every detail below with your paper copy. If anything differs, the paper is not genuine."
+          text={`Valid until ${expText}. Compare every detail below with your paper copy. If anything differs, the paper is not genuine.`}
         />
       )}
 
-      <Row label="Certificate No" value={cert.certNo} />
-      <Row
-        label="Date of service"
-        value={`${cert.day} ${MONTHS[cert.month - 1] ?? cert.month} ${cert.year}`}
-      />
-      <Row
-        label={expired ? "Expired on" : "Valid until"}
-        value={`${expiryDate.getUTCDate()} ${MONTHS[expiryDate.getUTCMonth()]} ${expiryDate.getUTCFullYear()}`}
-      />
-      <Row label="Equipment" value={cert.equip} />
-      <Row label="Ship's name" value={cert.ship} />
-      <Row label="Flag" value={cert.flag} />
-      <Row label="Call sign" value={cert.callSign} />
-      <Row label="IMO No" value={cert.imo} />
-      <Row label="Place of service" value={cert.place} />
-      <Row label="Order ref" value={cert.orderRef} />
-      {cert.serials.length > 0 && (
-        <Row label="Serial numbers" value={cert.serials.join(", ")} />
-      )}
+      <div
+        style={{
+          background: "#fff",
+          border: "1px solid #d5dce4",
+          borderRadius: 8,
+          overflow: "hidden",
+        }}
+      >
+        <FitToWidth>
+          <CertificateDocument data={cert} />
+        </FitToWidth>
+      </div>
 
       <p
         style={{
           fontSize: 12,
           color: "#5a6a7a",
-          marginTop: 16,
+          marginTop: 14,
           lineHeight: 1.6,
         }}
       >

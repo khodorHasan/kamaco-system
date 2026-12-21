@@ -131,31 +131,13 @@ export async function deleteCertificate(id: string) {
   if (error) throw error;
 }
 
-export type VerifyCert = {
-  id: string;
-  certNo: string;
-  day: number;
-  month: number;
-  year: number;
-  ship: string;
-  flag: string;
-  callSign: string;
-  imo: string;
-  orderRef: string;
-  place: string;
-  equip: string;
-  serials: string[];
-};
-
-/** Public verification: uncached on purpose, so deletions show immediately. */
+/** Public verification: full certificate, uncached on purpose so deletions show immediately. */
 export async function getCertificateForVerification(
   id: string,
-): Promise<VerifyCert | null> {
+): Promise<Certificate | null> {
   const { data, error } = await sb
     .from("certificates")
-    .select(
-      "id,cert_no,day,month,year,ship,flag,call_sign,imo,order_ref,place,equip,serials",
-    )
+    .select("*")
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -173,6 +155,9 @@ export async function getCertificateForVerification(
     orderRef: data.order_ref,
     place: data.place,
     equip: data.equip,
-    serials: data.serials ?? [],
+    showStamp: data.show_stamp,
+    issuedBy: data.issued_by,
+    dynamic: data.dynamic,
+    createdAt: data.created_at,
   };
 }

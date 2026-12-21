@@ -554,12 +554,26 @@ export function CertificateDocument({
   const { kind } = data.dynamic;
   const equip = data.equip;
 
-  // PFE و CYLS SET بيستخدموا PFEDocument لأنهم بحاجة الـ legend
-  if (kind === "ITEMS_TABLE" && (equip === "PFE" || equip === "CYLS SET")) {
-    return <PFEDocument data={data} />;
+  switch (kind) {
+    case "ITEMS_TABLE":
+      return equip === "PFE" || equip === "CYLS SET" ? (
+        <PFEDocument data={data} />
+      ) : (
+        <ItemsTableDocument data={data} />
+      );
+    case "QTY_ONLY":
+      return <QtyOnlyDocument data={data} />;
+    case "SETS_CHECKLIST":
+      return <SetsChecklistDocument data={data} />;
+    case "CHECKLIST":
+      return <ChecklistDocument data={data} />;
+    case "SPECS":
+      return <SpecsDocument data={data} />;
+    case "COMBO":
+      return <ComboDocument data={data} />;
+    case "GANGWAY":
+      return <GangwayDocument data={data} />;
+    default:
+      return null;
   }
-  if (kind === "CHECKLIST") return <ChecklistDocument data={data} />;
-  if (kind === "SPECS") return <SpecsDocument data={data} />;
-  if (kind === "COMBO") return <ComboDocument data={data} />;
-  return null;
 }
