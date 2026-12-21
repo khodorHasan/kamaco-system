@@ -3,8 +3,8 @@
 import { QRCodeSVG } from "qrcode.react";
 
 export function CertQr({ id }: { id: string }) {
-  const base = process.env.NEXT_PUBLIC_APP_URL ?? "";
-  const url = `${base}/dashboard/certificates/${id}`;
+  const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/+$/, "");
+  const url = `${base}/verify/${id}`;
   return (
     <div className="cdoc-qr">
       <QRCodeSVG

@@ -130,3 +130,49 @@ export async function deleteCertificate(id: string) {
   const { error } = await sb.from("certificates").delete().eq("id", id);
   if (error) throw error;
 }
+
+export type VerifyCert = {
+  id: string;
+  certNo: string;
+  day: number;
+  month: number;
+  year: number;
+  ship: string;
+  flag: string;
+  callSign: string;
+  imo: string;
+  orderRef: string;
+  place: string;
+  equip: string;
+  serials: string[];
+};
+
+/** Public verification: uncached on purpose, so deletions show immediately. */
+export async function getCertificateForVerification(
+  id: string,
+): Promise<VerifyCert | null> {
+  const { data, error } = await sb
+    .from("certificates")
+    .select(
+      "id,cert_no,day,month,year,ship,flag,call_sign,imo,order_ref,place,equip,serials",
+    )
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    id: data.id,
+    certNo: data.cert_no,
+    day: data.day,
+    month: data.month,
+    year: data.year,
+    ship: data.ship,
+    flag: data.flag,
+    callSign: data.call_sign,
+    imo: data.imo,
+    orderRef: data.order_ref,
+    place: data.place,
+    equip: data.equip,
+    serials: data.serials ?? [],
+  };
+}
