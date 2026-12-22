@@ -11,6 +11,7 @@ import {
   LuUsers,
   LuLogOut,
   LuCalendar,
+  LuSettings,
 } from "react-icons/lu";
 import { PiFireExtinguisherLight } from "react-icons/pi";
 import { logout } from "@/app/actions/auth";
@@ -45,7 +46,16 @@ const NAV_SECTIONS: NavSection[] = [
       },
     ],
   },
-
+  {
+    label: "Settings",
+    items: [
+      {
+        href: "/dashboard/settings",
+        label: "Settings",
+        icon: LuSettings,
+      },
+    ],
+  },
   {
     label: "Management",
     items: [

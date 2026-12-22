@@ -1,3 +1,4 @@
+import type { HeaderInfo } from "./header-info";
 // ─── Dynamic payloads ─────────────────────────────────────────────────────────
 
 export interface GenericRow {
@@ -74,6 +75,7 @@ export interface CertificateInput {
 export interface CertificateDocumentData extends CertificateInput {
   id: string;
   issuedBy: string;
+  header?: HeaderInfo | null;
 }
 
 export interface Certificate extends CertificateDocumentData {

@@ -1,7 +1,59 @@
 import type { CertificateDocumentData } from "@/lib/types";
 import { EQUIP_CONFIG, GANGWAY_ITEMS } from "@/lib/certificate-config";
 import { CertQr } from "./cert-qr";
+import { DEFAULT_HEADER } from "@/lib/header-info";
+import { Fragment } from "react";
+// ─── Small helpers ────────────────────────────────────────────────────────────
 
+/** Fills {key} placeholders. With skipEmpty, returns null if any used value is empty. */
+function fillTemplate(
+  template: string,
+  vars: Record<string, unknown>,
+  pad: string[] = [],
+  skipEmpty = false,
+): string | null {
+  let empty = false;
+  const out = template.replace(/\{(\w+)\}/g, (_m, key: string) => {
+    let v = String(vars[key] ?? "").trim();
+    if (!v) empty = true;
+    if (pad.includes(key) && /^\d$/.test(v)) v = `0${v}`;
+    return v;
+  });
+  return skipEmpty && empty ? null : out;
+}
+
+const fmtDate = (d: number, m: number, y: number) =>
+  `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}/${y}`;
+
+/** Day before the same date `months` later, e.g. 06/09/2025 -> 05/09/2026. */
+function nextInspection(
+  day: number,
+  month: number,
+  year: number,
+  months: number,
+) {
+  const d = new Date(Date.UTC(year, month - 1 + months, day - 1));
+  return fmtDate(d.getUTCDate(), d.getUTCMonth() + 1, d.getUTCFullYear());
+}
+
+function GuaranteeBox({
+  text,
+  data,
+  validity = 12,
+}: {
+  text: string;
+  data: CertificateDocumentData;
+  validity?: number;
+}) {
+  return (
+    <div className="cdoc-box cdoc-box-center">
+      <strong>{text}</strong>
+      <div>{fmtDate(data.day, data.month, data.year)}</div>
+      <div>Next Inspection Date:</div>
+      <div>{nextInspection(data.day, data.month, data.year, validity)}</div>
+    </div>
+  );
+}
 // ─── Shared header / footer ───────────────────────────────────────────────────
 const Intro = ({ text }: { text?: string }) =>
   text ? <p className="cdoc-notes">{text}</p> : null;
@@ -9,15 +61,27 @@ const Intro = ({ text }: { text?: string }) =>
 function SpecsTable({
   fields,
   specs,
+  numbered = false,
 }: {
   fields: { key: string; label: string }[];
   specs: Record<string, string>;
+  numbered?: boolean;
 }) {
   return (
     <table className="cdoc-data">
+      {numbered && (
+        <thead>
+          <tr>
+            <th style={{ width: "8%" }}>No.</th>
+            <th>Text</th>
+            <th>Value</th>
+          </tr>
+        </thead>
+      )}
       <tbody>
-        {fields.map((f) => (
+        {fields.map((f, i) => (
           <tr key={f.key}>
+            {numbered && <td>{i + 1}</td>}
             <td className="l">{f.label}</td>
             <td className="b">{specs[f.key] ?? ""}</td>
           </tr>
@@ -48,24 +112,27 @@ function CertHeader({
           <CertQr id={data.id} />
         </div>
 
-        <div className="cdoc-brand">
-          <div>
-            <div className="cdoc-company">KAMACO S.A.R.L</div>
-            <div className="cdoc-line-lg">
-              AUTHORIZED MARINE FIRE FIGHTING SERVICE STATION
+        {(() => {
+          const h = data.header ?? DEFAULT_HEADER;
+          const contact = [
+            h.mobile && `Mobile: ${h.mobile}`,
+            h.fax && `Fax: ${h.fax}`,
+            h.email && `Email: ${h.email}`,
+          ]
+            .filter(Boolean)
+            .join("\u00a0\u00a0");
+          return (
+            <div className="cdoc-brand">
+              <div>
+                <div className="cdoc-company">{h.company}</div>
+                <div className="cdoc-line-lg">{h.tagline}</div>
+                <div className="cdoc-line">{h.line1}</div>
+                <div className="cdoc-line">{h.line2}</div>
+                <div className="cdoc-line">{contact}</div>
+              </div>
             </div>
-            <div className="cdoc-line">
-              ABDEH · North Lebanon · Next to Al-Thikah Roasteries · R/C 4708/90
-            </div>
-            <div className="cdoc-line">
-              EL MINA · Corniche El Baher · El Mechti Street · Abdou Center
-            </div>
-            <div className="cdoc-line">
-              Mobile: 00.961.3.204.043 &nbsp;Fax: 00.961.6.200.855 &nbsp;Email:
-              Kamaco_marineservice@hotmail.com
-            </div>
-          </div>
-        </div>
+          );
+        })()}
 
         <div className="cdoc-reg">
           {/* eslint-disable @next/next/no-img-element */}
@@ -144,15 +211,17 @@ function CertHeader({
 function CertFooter({
   data,
   validity = 12,
+  extra = ".",
 }: {
   data: CertificateDocumentData;
   validity?: number;
+  extra?: string;
 }) {
   return (
     <>
       <p className="cdoc-validity">
         THIS CERTIFICATE IS VALID FOR {validity} MONTHS FROM THE LATEST
-        INSPECTION DATE IN ACCORDANCE WITH THE SOLAS REGULATIONS.
+        INSPECTION DATE IN ACCORDANCE WITH THE SOLAS REGULATIONS{extra}
       </p>
       <div className="cdoc-sign">
         <div>
@@ -269,20 +338,109 @@ function ItemsTableDocument({ data }: { data: CertificateDocumentData }) {
   if (data.dynamic.kind !== "ITEMS_TABLE" || config?.kind !== "ITEMS_TABLE")
     return null;
 
+  const { statement } = config;
+  if (statement) {
+    const rows = data.dynamic.rows;
+    const lines = rows.flatMap((row) =>
+      statement.lines
+        .map((l) => fillTemplate(l, row, statement.pad, true))
+        .filter((l): l is string => l !== null),
+    );
+    const total = rows.reduce((sum, r) => sum + (Number(r.qty) || 0), 0);
+    const intro = config.intro
+      ? fillTemplate(
+          config.intro,
+          { qty: total, count: rows.length },
+          statement.pad,
+        )
+      : null;
+    const pressureRow =
+      rows.find((r) => String(r.pressure ?? "").trim()) ?? rows[0] ?? {};
+    const guarantee = statement.guarantee
+      ? fillTemplate(statement.guarantee, pressureRow, statement.pad)
+      : null;
+
+    return (
+      <article className="cdoc">
+        <CertHeader data={data} title={config.certTitle} />
+        {intro && <div className="cdoc-qty-statement">{intro}</div>}
+        {lines.length > 0 && (
+          <div className="cdoc-box cdoc-box-center">
+            {lines.map((l, i) => (
+              <p key={i}>
+                <strong>{l}</strong>
+              </p>
+            ))}
+          </div>
+        )}
+        {guarantee && (
+          <GuaranteeBox
+            text={guarantee}
+            data={data}
+            validity={config.validity}
+          />
+        )}
+        <CertFooter data={data} validity={config.validity} />
+      </article>
+    );
+  }
+
+  const rows = data.dynamic.rows;
+  const intro = config.intro
+    ? fillTemplate(config.intro, { count: rows.length })
+    : null;
+  const note = config.note ? fillTemplate(config.note, rows[0] ?? {}) : null;
+  const codeCols = Math.max(
+    1,
+    ...(config.codesTable?.rows.map((r) => r.length) ?? [1]),
+  );
+
   return (
     <article className="cdoc">
       <CertHeader data={data} title={config.certTitle} />
+      <Intro text={intro ?? undefined} />
+
+      {config.codesTable && (
+        <table className="cdoc-data">
+          <thead>
+            <tr>
+              <th colSpan={codeCols}>{config.codesTable.title}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {config.codesTable.rows.map((r, i) => (
+              <tr key={i}>
+                {r.map((cell, j) => (
+                  <td key={j} className="l b">
+                    {cell}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
       <table className="cdoc-data">
         <thead>
+          {config.tableTitle && (
+            <tr>
+              <th colSpan={config.columns.length + (config.numbered ? 1 : 0)}>
+                {config.tableTitle}
+              </th>
+            </tr>
+          )}
           <tr>
+            {config.numbered && <th>NO</th>}
             {config.columns.map((c) => (
               <th key={c.key}>{c.label}</th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {data.dynamic.rows.map((row, i) => (
+          {rows.map((row, i) => (
             <tr key={i}>
+              {config.numbered && <td>{i + 1}</td>}
               {config.columns.map((c) => (
                 <td key={c.key}>{String(row[c.key] ?? "")}</td>
               ))}
@@ -290,7 +448,18 @@ function ItemsTableDocument({ data }: { data: CertificateDocumentData }) {
           ))}
         </tbody>
       </table>
-      <CertFooter data={data} validity={config.validity} />
+
+      {note && (
+        <p className="cdoc-notes" style={{ fontWeight: 600 }}>
+          {note}
+        </p>
+      )}
+      {config.outro && <Intro text={config.outro} />}
+      <CertFooter
+        data={data}
+        validity={config.validity}
+        extra={config.footerExtra}
+      />
     </article>
   );
 }
@@ -300,7 +469,11 @@ function QtyOnlyDocument({ data }: { data: CertificateDocumentData }) {
   if (data.dynamic.kind !== "QTY_ONLY" || config?.kind !== "QTY_ONLY")
     return null;
 
-  const text = config.intro?.replace("{qty}", String(data.dynamic.qty));
+  const vars = { qty: data.dynamic.qty };
+  const text = config.intro ? fillTemplate(config.intro, vars, ["qty"]) : null;
+  const checked = config.checkedLine
+    ? fillTemplate(config.checkedLine, vars, ["qty"])
+    : null;
 
   return (
     <article className="cdoc">
@@ -309,7 +482,18 @@ function QtyOnlyDocument({ data }: { data: CertificateDocumentData }) {
         {text ??
           `THE FOLLOWING ${data.equip} (${data.dynamic.qty} ${config.unit}) HAS BEEN VISUALLY INSPECTED & TESTED AND BEEN FOUND IN GOOD CONDITION. APPROVED AS SOLAS.`}
       </div>
-      ;
+      {checked && (
+        <div className="cdoc-box cdoc-box-center">
+          <strong>{checked}</strong>
+        </div>
+      )}
+      {config.guarantee && (
+        <GuaranteeBox
+          text={config.guarantee}
+          data={data}
+          validity={config.validity}
+        />
+      )}
       <CertFooter data={data} validity={config.validity} />
     </article>
   );
@@ -323,6 +507,55 @@ function SetsChecklistDocument({ data }: { data: CertificateDocumentData }) {
   )
     return null;
   const { sets, checklist } = data.dynamic;
+  if (config.compact) {
+    const PER = 7;
+    const tableCount = Math.max(2, Math.ceil(sets.length / PER));
+    return (
+      <article className="cdoc">
+        <CertHeader data={data} title={config.certTitle} />
+        {Array.from({ length: tableCount }, (_, t) => {
+          const slots = Array.from({ length: PER }, (_, c) => t * PER + c);
+          return (
+            <table key={t} className="cdoc-data" style={{ marginTop: 14 }}>
+              <thead>
+                <tr>
+                  <th rowSpan={2}>DESCRIPTION OF INSPECTION</th>
+                  <th colSpan={PER}>DESCRIPTION OF SETS ABOVE</th>
+                </tr>
+                <tr>
+                  {slots.map((i) => (
+                    <th key={i}>
+                      SET N°{sets[i] ? String(sets[i].setNo ?? i + 1) : i + 1}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {config.checklistRows.map((item) => (
+                  <tr key={item}>
+                    <td
+                      className="l"
+                      style={{ textTransform: "uppercase", fontWeight: 700 }}
+                    >
+                      {item}
+                    </td>
+                    {slots.map((i) => (
+                      <td key={i}>
+                        {sets[i] && checklist[i + 1]?.[item] !== false
+                          ? "X"
+                          : ""}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        })}
+        <CertFooter data={data} />
+      </article>
+    );
+  }
 
   return (
     <article className="cdoc">
@@ -392,7 +625,11 @@ function ChecklistDocument({ data }: { data: CertificateDocumentData }) {
     <article className="cdoc">
       <CertHeader data={data} title={config.certTitle} />
       <Intro text={config.intro} />
-      <SpecsTable fields={config.specs} specs={specs} />
+      <SpecsTable
+        fields={config.specs}
+        specs={specs}
+        numbered={config.numberedSpecs}
+      />
       <table className="cdoc-data" style={{ marginTop: "1rem" }}>
         <thead>
           <tr>
@@ -401,6 +638,7 @@ function ChecklistDocument({ data }: { data: CertificateDocumentData }) {
             <th>Carried Out</th>
             <th>Not Carried Out</th>
             <th>Not Applicable</th>
+            {config.comments && <th>Comment</th>}
           </tr>
         </thead>
         <tbody>
@@ -413,6 +651,9 @@ function ChecklistDocument({ data }: { data: CertificateDocumentData }) {
                 <td>{v === "carried" ? "X" : ""}</td>
                 <td>{v === "not_carried" ? "X" : ""}</td>
                 <td>{v === "not_applicable" ? "X" : ""}</td>
+                {config.comments && (
+                  <td className="l">{specs[`comment_${item.no}`] ?? ""}</td>
+                )}
               </tr>
             );
           })}
@@ -422,7 +663,6 @@ function ChecklistDocument({ data }: { data: CertificateDocumentData }) {
     </article>
   );
 }
-
 function SpecsDocument({ data }: { data: CertificateDocumentData }) {
   const config = EQUIP_CONFIG[data.equip];
   if (data.dynamic.kind !== "SPECS" || config?.kind !== "SPECS") return null;
@@ -470,6 +710,7 @@ function ComboDocument({ data }: { data: CertificateDocumentData }) {
         </table>
       ))}
       {config.introAfter && <Intro text={config.intro} />}
+      {config.outro && <Intro text={config.outro} />}
       <CertFooter data={data} validity={config.validity} />
     </article>
   );
@@ -511,21 +752,21 @@ function GangwayDocument({ data }: { data: CertificateDocumentData }) {
               remarks: "",
             };
             return (
-              <>
+              <Fragment key={item.label}>
                 {isNewSection && (
-                  <tr key={`s-${i}`} className="gangway-section-header">
+                  <tr className="gangway-section-header">
                     <td colSpan={4}>
                       <strong>{item.section}</strong>
                     </td>
                   </tr>
                 )}
-                <tr key={item.label}>
+                <tr>
                   <td>{item.label}</td>
                   <td style={{ textAlign: "center" }}>{row.condition}</td>
                   <td style={{ textAlign: "center" }}>{row.replacedParts}</td>
                   <td>{row.remarks}</td>
                 </tr>
-              </>
+              </Fragment>
             );
           })}
         </tbody>
@@ -556,7 +797,7 @@ export function CertificateDocument({
 
   switch (kind) {
     case "ITEMS_TABLE":
-      return equip === "PFE" || equip === "CYLS SET" ? (
+      return equip === "PFE" ? (
         <PFEDocument data={data} />
       ) : (
         <ItemsTableDocument data={data} />

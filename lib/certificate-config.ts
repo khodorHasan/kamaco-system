@@ -21,11 +21,24 @@ const PFE_COLS: ColumnDef[] = [
 const CYLS_COLS: ColumnDef[] = [
   { key: "gasType", label: "Type of Gas", placeholder: "AIR" },
   { key: "serial", label: "Serial No", placeholder: "GR0844 UT" },
-  { key: "hydro", label: "Last Hydro", placeholder: "08/2026" },
-  { key: "capacity", label: "Capacity LTR", placeholder: "6 LTR" },
-  { key: "pressure", label: "Pressure", placeholder: "200 BAR" },
-  { key: "temp", label: "Temp °C", placeholder: "28°C" },
-  { key: "codes", label: "Work Codes", placeholder: "1.2.3" },
+  { key: "hydro", label: "Last Hydrotest Date", placeholder: "08/2026" },
+  { key: "capacity", label: "Cyl. Capacity LTR", placeholder: "6 LTR" },
+  { key: "pressure", label: "Pressure Reading", placeholder: "200 BAR" },
+  { key: "temp", label: "Temp C", placeholder: "28°C" },
+  { key: "codes", label: "Working Codes", placeholder: "1.2.3." },
+];
+
+const CYL_COLS: ColumnDef[] = [
+  { key: "gasType", label: "Type of Cylinder", placeholder: "CO2" },
+  { key: "serial", label: "Cylinders Serial No", placeholder: "OM677265" },
+  { key: "temp", label: "Temperature (C)", placeholder: "32°C" },
+  { key: "hydro", label: "Last Hydrotest Date", placeholder: "12/2022" },
+  {
+    key: "agent",
+    label: "Agent Amount in Cylinder [KG]",
+    placeholder: "45 KG",
+  },
+  { key: "codes", label: "Codes Performed/Recommended", placeholder: "1.8" },
 ];
 
 const SUIT_COLS: ColumnDef[] = [
@@ -247,25 +260,46 @@ interface Common {
   certTitle: string;
   intro?: string; // {qty} بيتبدّل بالكمية
   introAfter?: boolean; // الجملة تحت الجداول
+  outro?: string; // COMBO: نص بعد الجداول (بعد الـ intro إذا كان introAfter)
   validity?: number; // أشهر، الافتراضي 12
 }
+
 interface QtyOnlyConfig extends Common {
   kind: "QTY_ONLY";
   unit: string;
+  checkedLine?: string;
+  guarantee?: string;
 }
+
 interface ItemsTableConfig extends Common {
   kind: "ITEMS_TABLE";
   columns: ColumnDef[];
+  tableTitle?: string;
+  numbered?: boolean; // عمود NO تلقائي
+  codesTable?: { title: string; rows: string[][] }; // جدول Working Codes الخاص بالنوع
+  note?: string; // سطر تحت الجدول، {key} بياخد من أول صف
+  footerExtra?: string; // بيحل مكان النقطة بآخر جملة الصلاحية
+  statement?: {
+    lines: string[];
+    guarantee?: string;
+    pad?: string[];
+  };
 }
-interface SetsChecklistConfig extends Common {
-  kind: "SETS_CHECKLIST";
-  checklistRows: ChecklistRow[];
-}
+
 interface ChecklistConfig extends Common {
   kind: "CHECKLIST";
   specs: SpecField[];
   items: ChecklistItem[];
+  numberedSpecs?: boolean;
+  comments?: boolean;
 }
+
+interface SetsChecklistConfig extends Common {
+  kind: "SETS_CHECKLIST";
+  checklistRows: ChecklistRow[];
+  compact?: boolean;
+}
+
 interface SpecsConfig extends Common {
   kind: "SPECS";
   specs: SpecField[];
@@ -287,21 +321,36 @@ export type EquipConfig =
   | ComboConfig
   | GangwayConfig;
 
+const ladderIntro = (name: string) =>
+  `This is to certify, that the under specified {qty} PCS ${name} on board, have been Tested and found in satisfactory condition and that the quantity available for use complies for use as per SOLAS Requirements / Chapter II Personal Life - Saving Appliances Resolution MSC.48(66) Testing and Evaluation of Life Saving Appliances Resolution MSC.81(70).`;
+
+const LADDER_GUARANTEE =
+  "We guarantee that above mentioned equipment has been left in good working condition on date:";
+
+const QTY_COLS: ColumnDef[] = [
+  { key: "qty", label: "Qty", placeholder: "2", inputType: "number" },
+];
+
 const EQUIP_CONFIG_BASE: Record<string, EquipConfig> = {
   // ── QTY_ONLY ──
   "F.BLANKET": {
-    kind: "QTY_ONLY",
-    unit: "PCS",
+    kind: "ITEMS_TABLE",
+    columns: QTY_COLS,
     certTitle: "CERTIFICATE OF FIRE BLANKET",
     intro:
       "{qty} PCS FIRE BLANKET CHECKED. ACCORDING TO SOLAS 74/83, FOUND IN GOOD WORKING CONDITION",
+    statement: { pad: ["qty"], lines: [] },
   },
-  "EMB LADER": {
-    kind: "QTY_ONLY",
-    unit: "PCS",
-    certTitle: "CERTIFICATE OF PILOT LADDER",
-    intro:
-      "This is to certify, that the under specified {qty} PCS Pilot Ladders on board, have been Tested and found in satisfactory condition and that the quantity available for use complies as per SOLAS Requirements / Chapter II Personal Life - Saving Appliances Resolution MSC.48(66) Testing and Evaluation of Life Saving Appliances Resolution MSC.81(70).",
+  "EMB LADDER": {
+    kind: "ITEMS_TABLE",
+    columns: QTY_COLS,
+    certTitle: "CERTIFICATE OF EMBARKATION LADDER",
+    intro: ladderIntro("EMBARKATION LADDER"),
+    statement: {
+      pad: ["qty"],
+      lines: ["{qty} PCS EMBARKATION LADDER. CHECKED."],
+      guarantee: LADDER_GUARANTEE,
+    },
   },
 
   // ── ITEMS_TABLE ──
@@ -310,36 +359,90 @@ const EQUIP_CONFIG_BASE: Record<string, EquipConfig> = {
     columns: PFE_COLS,
     certTitle: "CERTIFICATE OF FIRE EXTINGUISHERS",
   },
-  "CYLS SET": {
+  CYLS: {
     kind: "ITEMS_TABLE",
     columns: CYLS_COLS,
     certTitle: "BREATHING AIR APPARATUS - DETAILS (SERVICE CHART E)",
+    codesTable: {
+      title: "DESCRIPTION OF WORKING CODES:",
+      rows: [
+        ["1", "Contents checked by level", "6", "Valve renewal"],
+        ["2", "Contents checked by weighting", "7", "Valve repair"],
+        ["3", "Contents checked by pressure", "8", "External maintenance"],
+        ["4", "Recharging", "9", "New cylinder"],
+        ["5", "Hydrostatic pressure test", "10", "Rejected"],
+      ],
+    },
+    outro:
+      "COMMENTS: PERFORMED AND/OR RECOMMENDED ACTION ARE LISTED ON SERVICE CHART -S SUMMARY OF ACTION.",
   },
-  "CYL 1": {
+  CYL: {
     kind: "ITEMS_TABLE",
-    columns: CYLS_COLS,
-    certTitle: "BREATHING AIR APPARATUS - DETAILS (SERVICE CHART E)",
+    columns: CYL_COLS,
+    numbered: true,
+    certTitle: "CYLINDERS SPECIFICATION-1",
+    codesTable: {
+      title: "WORKING CODES PERFORMED/RECOMMENDED",
+      rows: [
+        [
+          "1-LEVEL",
+          "3-PRESSURE",
+          "5-HYDROSTATIC",
+          "7-VALVE REPAIR",
+          "9-NEW CYLINDER",
+        ],
+        [
+          "2-WEIGHT",
+          "4-RECHARGE",
+          "6-VALVE RENEWAL",
+          "8-CYL.MAINT.",
+          "10-REJECTED",
+        ],
+      ],
+    },
+    note: "ALL THESE CYLINDERS HAVE BEEN FILLED WITH {agent} OF CARBON DIOXIDE.",
+    footerExtra: ":II-2/14.2.1.2 (I:\\CIRC\\MSC\\01\\1318.DOC)",
   },
   "CYL EEBD SET": {
     kind: "ITEMS_TABLE",
     columns: CYLS_COLS,
     certTitle: "BREATHING AIR APPARATUS - DETAILS (SERVICE CHART E)",
   },
-  "SUIT DANG": {
+  "IMMERSION SUIT": {
     kind: "ITEMS_TABLE",
     columns: SUIT_COLS,
     certTitle: "CERTIFICATE OF IMMERSION SUITS",
+    tableTitle: "IMMERSION SUIT",
+    intro:
+      "This is to certify that the under specified {count} IMMERSION SUITS - have been inspected by its inspecting device (BWFY-3), at level of pressure: 0.1 MPA, thus all are being in good and satisfactory condition. Quantity available for use complies with SOLAS requirements.",
     validity: 24,
   },
-  "LIFEBUOY PL P.F.E": {
+
+  LIFEBUOY: {
     kind: "ITEMS_TABLE",
     columns: LIFEBUOY_COLS,
     certTitle: "CERTIFICATE OF LIFE BUOY",
+    intro:
+      "THIS IS TO CERTIFY THAT LIFEBUOYS APPLIANCE HAVE BEEN DULY SURVEYED AND TESTED IN ACCORDANCE WITH THE RULES OF SOLAS - 74 /83 AND HAVE BEEN FOUND FIT USE.",
+    statement: {
+      pad: ["qty"],
+      lines: ["{qty}. PCS.LIFEBUOY {weight} KG.CHECKED"],
+    },
   },
+
   "F.HOSE": {
     kind: "ITEMS_TABLE",
     columns: HOSE_COLS,
     certTitle: "CERTIFICATE OF FIRE HOSE",
+    statement: {
+      pad: ["qty", "nozzles"],
+      lines: [
+        "{qty} Pcs. FIRE HOSE {size}. Checked.",
+        "{nozzles} Pcs. FIRE NOZZLE. Checked.",
+      ],
+      guarantee:
+        "We guarantee that above mentioned equipment has been left in good working condition under pressure {pressure} BAR on date:",
+    },
   },
 
   // ── SETS_CHECKLIST ──
@@ -348,8 +451,10 @@ const EQUIP_CONFIG_BASE: Record<string, EquipConfig> = {
     checklistRows: BA_CHECKLIST,
     certTitle: "BREATHING APPARATUS - DETAILS (SERVICE CHART E)",
   },
+
   EEBD: {
     kind: "SETS_CHECKLIST",
+    compact: true,
     checklistRows: EEBD_CHECKLIST,
     certTitle: "CERTIFICATE OF EMERGENCY ESCAPE BREATHING DEVICE",
   },
@@ -418,10 +523,49 @@ const MED_COLS: ColumnDef[] = [
   { key: "performed", label: "Performed" },
 ];
 
+const OXY_CHECK = [
+  "Set visual inspected",
+  "Set cleaned",
+  "Regulator static pressure tested",
+  "Flowmeter setting / flow tested",
+  "Therapy outlet flow tested",
+  "Demand valve manually tested",
+  "Demand valve automatic/CPR tested",
+  "Patient pressure relief valve tested",
+  "Aspirator suction tested",
+  "Set leak tested",
+  "Ventilation bags checked",
+  "Cylinder inspected according to M1",
+  "Cylinder recharged according to M1",
+  "Cylinder hydrostatic pressure tested according to C",
+].map((description) => ({
+  description,
+  carried: "X",
+  notCarried: "",
+  notApplicable: "",
+  comment: "",
+}));
+
 export const EQUIP_CONFIG_EXTRA: Record<string, EquipConfig> = {
-  "BA CO2 SYSTEM": {
+  "PILOT LADDER": {
+    kind: "COMBO",
+    certTitle: "PILOT LADDER INSPECTION (SERVICE CHART N1)",
+    introAfter: true,
+    intro: "VISUALLY INSPECTED AND FOUND IN GOOD CONDITION.",
+    parts: [
+      {
+        id: "pilot",
+        title: "PILOT LADDER",
+        columns: LADDER_COLS,
+        defaults: { ...LADDER_DEF, longSteps: "1800X120X30" },
+      },
+    ],
+  },
+  "CO2 SYSTEM": {
     kind: "CHECKLIST",
     certTitle: "HIGH PRESSURE CO2 SYSTEM",
+    numberedSpecs: true,
+    comments: true,
     specs: CO2_SPEC_FIELDS,
     items: CO2_CHECKLIST,
   },
@@ -475,6 +619,39 @@ export const EQUIP_CONFIG_EXTRA: Record<string, EquipConfig> = {
       "Cylinder recharged according to M1",
       "Cylinder hydrostatic pressure tested according to C",
     ]),
+  },
+  "MEDICAL OXYGEN": {
+    kind: "COMBO",
+    certTitle: "MEDICAL OXYGEN (SERVICE CHART M & M1)",
+    intro:
+      "THIS IS TO CERTIFY THAT MEDICAL OXYGEN SPECIFIED BELOW HAS BEEN SERVICED, OPERATIONALLY TESTED AND FOUND IN GOOD CONDITION IN ACCORDANCE WITH IMO GUIDELINES MSC.1/CIRC.1432, FLAG AND MANUFACTURER'S INSTRUCTION.",
+    outro:
+      "WORKING CODES: 1 Inspection · 2 Recharged · 3 Hydrostatically tested · 4 Valve renewed · 5 Valve repaired · 6 External maintenance · 7 Internal maintenance · 8 New cylinder · 9 Rejected · * Recommendations",
+    parts: [
+      {
+        id: "set",
+        title: "MEDICAL OXYGEN SET — DESCRIPTION OF INSPECTION / TESTS",
+        presets: OXY_CHECK,
+        columns: [
+          { key: "description", label: "Description" },
+          { key: "carried", label: "Carried Out" },
+          { key: "notCarried", label: "Not Carried Out" },
+          { key: "notApplicable", label: "Not Applicable" },
+          { key: "comment", label: "Comm." },
+        ],
+      },
+      {
+        id: "cyl",
+        title: "MEDICAL OXYGEN CYLINDERS",
+        columns: MED_COLS,
+        defaults: {
+          gasType: "MEDICAL OXYGEN",
+          wp: "150",
+          testPressure: "225",
+          performed: "1",
+        },
+      },
+    ],
   },
   "FOAM APPLICATOR": {
     kind: "SPECS",
@@ -580,11 +757,12 @@ export const EQUIP_CONFIG_EXTRA: Record<string, EquipConfig> = {
     ],
   },
   "LIFE JACKET": {
-    kind: "QTY_ONLY",
-    unit: "PCS",
+    kind: "ITEMS_TABLE",
+    columns: QTY_COLS,
     certTitle: "CERTIFICATE OF LIFE JACKETS",
     intro:
       "THE FOLLOWING LIFE JACKETS ( {qty} PCS ) HAS BEEN VISUALLY INSPECTED & TESTED AND BEEN FOUND IN GOOD CONDITION COMPLYING WITH THE REQUIREMENTS ( WHISTLE, REFLECTIVE TAPES ). SOLAS APPROVED.",
+    statement: { pad: ["qty"], lines: [] },
   },
 };
 

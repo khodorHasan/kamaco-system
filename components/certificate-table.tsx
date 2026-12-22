@@ -220,7 +220,11 @@ export function CertificateTable({
                   </td>
                   <td>{c.place}</td>
                   <td>
-                    <CertificateActions id={c.id} />
+                    <CertificateActions
+                      id={c.id}
+                      certNo={c.certNo}
+                      ship={c.ship}
+                    />
                   </td>
                 </tr>
               ))}

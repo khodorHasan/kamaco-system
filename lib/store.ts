@@ -89,6 +89,7 @@ export async function getCertificate(id: string): Promise<Certificate | null> {
     showStamp: data.show_stamp,
     issuedBy: data.issued_by,
     dynamic: data.dynamic,
+    header: data.header ?? null,
     createdAt: data.created_at,
   };
 }
@@ -110,6 +111,7 @@ const toRow = (c: CertificateDocumentData) => ({
   show_stamp: c.showStamp,
   issued_by: c.issuedBy,
   dynamic: c.dynamic,
+  header: c.header ?? null,
 });
 
 export async function addCertificate(c: CertificateDocumentData) {
@@ -121,7 +123,7 @@ export async function addCertificate(c: CertificateDocumentData) {
 }
 
 export async function updateCertificate(c: CertificateDocumentData) {
-  const { id, issued_by: _by, ...row } = toRow(c); // المُصدِر الأصلي بيضل
+  const { id, issued_by: _by, header: _header, ...row } = toRow(c);
   const { error } = await sb.from("certificates").update(row).eq("id", id);
   if (error) throw error;
 }
@@ -159,5 +161,6 @@ export async function getCertificateForVerification(
     issuedBy: data.issued_by,
     dynamic: data.dynamic,
     createdAt: data.created_at,
+    header: data.header ?? null,
   };
 }

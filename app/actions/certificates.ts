@@ -5,9 +5,11 @@ import { requireUser } from "@/lib/auth";
 import { certificateInputSchema } from "@/lib/validation";
 import {
   addCertificate,
+  getCertificate,
   updateCertificate as dbUpdate,
   deleteCertificate as dbDelete,
 } from "@/lib/store";
+import { getHeaderSettings } from "@/lib/header-settings";
 
 export type CreateCertificateResult =
   | { ok: true; id: string }
@@ -60,11 +62,35 @@ export async function createCertificate(input: unknown) {
     };
 
   try {
-    const id = await addCertificate({ ...parsed.data, issuedBy: "System" });
-    updateTag("certs"); // الكاش بيتجدد فوراً لهالمستخدم
-    await sb.channel("certs").httpSend("changed", { id }); // بلّغ الأجهزة التانية
+    const header = await getHeaderSettings();
+    const id = await addCertificate({
+      ...parsed.data,
+      issuedBy: "System",
+      header,
+    });
+    updateTag("certs");
+    await sb.channel("certs").httpSend("changed", { id });
     return { ok: true as const, id };
   } catch (e) {
+    console.error("[certificates] create failed:", e);
+    const code = (e as { code?: string } | null)?.code;
+    if (code === "23505") {
+      return {
+        ok: false as const,
+        error:
+          "This certificate number already exists. Use a different number.",
+      };
+    }
     return { ok: false as const, error: "Could not save certificate" };
+  }
+}
+export async function fetchCertificate(id: string) {
+  await requireUser();
+  try {
+    const cert = await getCertificate(id);
+    if (!cert) return { ok: false as const, error: "Certificate not found" };
+    return { ok: true as const, cert };
+  } catch {
+    return { ok: false as const, error: "Could not load certificate" };
   }
 }

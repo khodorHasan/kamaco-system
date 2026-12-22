@@ -49,11 +49,7 @@ async function CertificateContent({ params }: { params: Promise<Params> }) {
           >
             <LuPrinter aria-hidden="true" /> Print
           </a>
-          <CertificateAdminActions
-            cert={cert}
-            issuedBy={cert.issuedBy}
-            canDelete
-          />
+          <CertificateAdminActions cert={cert} />
         </div>
       </div>
 

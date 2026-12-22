@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { downloadCertificatePdf } from "@/lib/download-pdf";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
@@ -29,6 +29,8 @@ import {
   draftFromCertificate,
 } from "@/lib/certificate-form";
 import type { Certificate, CertificateDocumentData } from "@/lib/types";
+import { fetchHeaderSettings } from "@/app/actions/settings";
+import type { HeaderInfo } from "@/lib/header-info";
 
 interface Props {
   issuedBy: string;
@@ -107,6 +109,12 @@ const VESSEL_FIELDS: {
 ];
 
 // ─── Dynamic section components ───────────────────────────────────────────────
+function cloneLast<T extends { key: string }>(before: T[], after: T[]): T[] {
+  if (before.length === 0 || after.length <= before.length) return after;
+  const prev = before[before.length - 1];
+  const added = after[after.length - 1];
+  return [...after.slice(0, -1), { ...prev, key: added.key }];
+}
 
 function ItemsTableSection({
   draft,
@@ -174,7 +182,10 @@ function ItemsTableSection({
       <button
         type="button"
         className="add-row"
-        onClick={() => onChange(addTableRow(draft, equip))}
+        onClick={() => {
+          const next = addTableRow(draft, equip);
+          onChange({ ...next, rows: cloneLast(draft.rows, next.rows) });
+        }}
       >
         + Add Row
       </button>
@@ -212,7 +223,11 @@ function SetsChecklistSection({
     });
   };
 
-  const SET_COLS = ["setNo", "make", "type", "serial", "capacity"] as const;
+  const ALL_COLS = ["setNo", "make", "type", "serial", "capacity"] as const;
+  const SET_COLS: readonly (typeof ALL_COLS)[number][] = config.compact
+    ? ["setNo"]
+    : ALL_COLS;
+
   const SET_LABELS: Record<string, string> = {
     setNo: "Set No",
     make: "Make",
@@ -268,7 +283,29 @@ function SetsChecklistSection({
         <button
           type="button"
           className="add-row"
-          onClick={() => onChange(addSet(draft))}
+          onClick={() => {
+            const next = addSet(draft);
+            if (
+              draft.sets.length === 0 ||
+              next.sets.length <= draft.sets.length
+            ) {
+              onChange(next);
+              return;
+            }
+            const prev = draft.sets[draft.sets.length - 1];
+            const added = next.sets[next.sets.length - 1];
+            const prevChecks = draft.checklist[draft.sets.length];
+            onChange({
+              ...next,
+              sets: [
+                ...next.sets.slice(0, -1),
+                { ...prev, key: added.key, setNo: added.setNo },
+              ],
+              checklist: prevChecks
+                ? { ...next.checklist, [next.sets.length]: { ...prevChecks } }
+                : next.checklist,
+            });
+          }}
         >
           + Add Set
         </button>
@@ -362,6 +399,7 @@ function ChecklistSection({
               <th>Carried Out</th>
               <th>Not Carried</th>
               <th>N/A</th>
+              {config.comments && <th>Comment</th>}
             </tr>
           </thead>
           <tbody>
@@ -387,6 +425,23 @@ function ChecklistSection({
                         />
                       </td>
                     ),
+                  )}
+                  {config.comments && (
+                    <td>
+                      <input
+                        aria-label={`Comment ${item.no}`}
+                        value={draft.specs[`comment_${item.no}`] ?? ""}
+                        onChange={(e) =>
+                          onChange({
+                            ...draft,
+                            specs: {
+                              ...draft.specs,
+                              [`comment_${item.no}`]: e.target.value,
+                            },
+                          })
+                        }
+                      />
+                    </td>
                   )}
                 </tr>
               );
@@ -471,7 +526,16 @@ function ComboSection({
               <button
                 type="button"
                 className="add-row"
-                onClick={() => onChange(addPartRow(draft, equip, p.id))}
+                onClick={() => {
+                  const next = addPartRow(draft, equip, p.id);
+                  onChange({
+                    ...next,
+                    parts: {
+                      ...next.parts,
+                      [p.id]: cloneLast(rows, next.parts[p.id] ?? []),
+                    },
+                  });
+                }}
               >
                 + Add Row
               </button>
@@ -521,15 +585,15 @@ function GangwaySection({
             const isNewSection = item.section && item.section !== lastSection;
             if (item.section) lastSection = item.section;
             return (
-              <>
+              <Fragment key={item.label}>
                 {isNewSection && (
-                  <tr key={`section-${i}`} className="gangway-section-header">
+                  <tr className="gangway-section-header">
                     <td colSpan={4}>
                       <strong>{item.section}</strong>
                     </td>
                   </tr>
                 )}
-                <tr key={item.label}>
+                <tr>
                   <td>{item.label}</td>
                   {(["condition", "replacedParts", "remarks"] as const).map(
                     (f) => (
@@ -545,7 +609,7 @@ function GangwaySection({
                     ),
                   )}
                 </tr>
-              </>
+              </Fragment>
             );
           })}
         </tbody>
@@ -574,13 +638,47 @@ export function NewCertificateModal({
   const [preview, setPreview] = useState<CertificateDocumentData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [headerInfo, setHeaderInfo] = useState<HeaderInfo | null>(null);
+
+  useEffect(() => {
+    if (initial) return; // editing keeps the certificate's own header
+    fetchHeaderSettings()
+      .then(setHeaderInfo)
+      .catch(() => {});
+  }, [initial]);
 
   const previewRef = useRef<HTMLDivElement>(null);
   const [downloading, setDownloading] = useState(false);
+  const lastSavedSig = useRef<string | null>(null);
+  const existsInDb = useRef(false);
+  /** Saves the current preview unless it is already saved. Returns false if saving failed. */
+  async function persist(): Promise<boolean> {
+    if (!preview) return false;
+    const sig = JSON.stringify(preview);
+    if (lastSavedSig.current === sig) return true;
+
+    setSaving(true);
+    setError(null);
+    const result =
+      initial || existsInDb.current
+        ? await updateCertificate(preview)
+        : await createCertificate(preview);
+    setSaving(false);
+
+    if (!result.ok) {
+      setError(result.error);
+      return false;
+    }
+    existsInDb.current = true;
+    lastSavedSig.current = sig;
+    router.refresh();
+    return true;
+  }
 
   async function handleDownload() {
     const el = previewRef.current?.querySelector<HTMLElement>(".cdoc");
     if (!el || !preview) return;
+    if (!(await persist())) return;
     setDownloading(true);
     try {
       const name = certFileName(
@@ -595,6 +693,15 @@ export function NewCertificateModal({
     } finally {
       setDownloading(false);
     }
+  }
+
+  async function handlePrint() {
+    if (!(await persist())) return;
+    window.print();
+  }
+
+  async function handleSave() {
+    if (await persist()) onSaved();
   }
 
   useEffect(() => {
@@ -642,24 +749,9 @@ export function NewCertificateModal({
     setPreview({
       id: certId,
       issuedBy: initial?.issuedBy ?? issuedBy,
+      header: initial ? (initial.header ?? null) : headerInfo,
       ...input,
     });
-  }
-
-  async function handleSave() {
-    if (!preview) return;
-    setSaving(true);
-    setError(null);
-    const result = initial
-      ? await updateCertificate(preview)
-      : await createCertificate(preview);
-    setSaving(false);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
-    router.refresh();
-    onSaved();
   }
 
   const config = draft.equip ? EQUIP_CONFIG[draft.equip] : null;
@@ -889,8 +981,8 @@ export function NewCertificateModal({
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => window.print()}
-                  disabled={saving}
+                  onClick={handlePrint}
+                  disabled={saving || downloading}
                 >
                   🖨 Print
                 </button>
