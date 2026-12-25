@@ -10,6 +10,9 @@ import {
 } from "@/app/actions/certificates";
 import { certFileName } from "@/lib/cert-filename";
 import { CertificateDocument } from "./certificate-document";
+import { ocrPdf } from "@/lib/ocr-pdf";
+import { importCertificate } from "@/lib/importers";
+import { takePendingImport } from "@/lib/pending-import";
 import { EQUIPMENT_TYPES } from "@/lib/constants";
 import { EQUIP_CONFIG, GANGWAY_ITEMS } from "@/lib/certificate-config";
 import {
@@ -756,6 +759,34 @@ export function NewCertificateModal({
 
   const config = draft.equip ? EQUIP_CONFIG[draft.equip] : null;
 
+  const [importing, setImporting] = useState(false);
+  const [importNote, setImportNote] = useState<string | null>(null);
+
+  async function handleImport(file: File) {
+    setImporting(true);
+    setError(null);
+    try {
+      const result = importCertificate(await ocrPdf(file), draft);
+      if (!result) {
+        setError("This certificate type is not supported for upload yet.");
+        return;
+      }
+      setDraft(result.draft);
+      setImportNote(result.note);
+    } catch {
+      setError("Could not read the PDF.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  useEffect(() => {
+    const file = takePendingImport();
+    if (file) void handleImport(file);
+    // مرة وحدة عند فتح المودال
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <>
       <div
@@ -797,6 +828,16 @@ export function NewCertificateModal({
           </div>
 
           <div className="modal-body">
+            {importing && (
+              <div className="import-loader" role="status">
+                <div className="import-loader-box">
+                  <span className="import-spinner" aria-hidden="true" />
+                  <strong>Reading certificate…</strong>
+                  <span>This may take a few seconds. Please wait.</span>
+                </div>
+              </div>
+            )}
+            {importNote && !preview && <p role="status">{importNote}</p>}
             {error && (
               <p className="form-error" role="alert">
                 {error}
@@ -1008,7 +1049,7 @@ export function NewCertificateModal({
                   type="button"
                   className="btn btn-primary"
                   onClick={handleStep1Next}
-                  disabled={!draft.equip}
+                  disabled={!draft.equip || importing}
                 >
                   Next → Equipment Details
                 </button>
@@ -1029,6 +1070,7 @@ export function NewCertificateModal({
                   type="button"
                   className="btn btn-primary"
                   onClick={handlePreview}
+                  disabled={importing}
                 >
                   Preview Certificate →
                 </button>
